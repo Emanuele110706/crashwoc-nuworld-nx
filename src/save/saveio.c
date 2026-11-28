@@ -94,6 +94,15 @@ bool nw_saveio_replace(const char *from, const char *to)
     SDL_free(a);
     SDL_free(b);
     return ok;
+#elif defined(__SWITCH__)
+    /* The SD card's FAT renames onto no existing file and syncs no folder: the old save goes first. The .bak
+     * copies the store keeps beside it cover the moment between. */
+    if (rename(from, to) != 0) {
+        if (errno != EEXIST || remove(to) != 0 || rename(from, to) != 0) {
+            return SDL_SetError("%s: cannot replace save: %s", to, strerror(errno));
+        }
+    }
+    return true;
 #else
     if (rename(from, to) != 0) {
         return SDL_SetError("%s: cannot replace save: %s", to, strerror(errno));

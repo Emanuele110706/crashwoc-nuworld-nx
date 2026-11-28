@@ -279,7 +279,13 @@ static const char nw_vu_fs[] =
     "vec4 sample_gs(vec2 uv)\n"
     "{\n"
     "#if PROGRAM == PTL\n"
+#ifdef NW_SWITCH
+    /* The Switch follows the texture filter setting here too: four texel and palette reads a pixel over the
+     * screen-filling snow and sparks cost it 80 ms a frame. */
+    "    return sample_level(uv, 0, bilerp(true));\n"
+#else
     "    return sample_level(uv, 0, true);\n"
+#endif
     "#else\n"
     "    float lod = log2(1.0 / gl_FragCoord.w) * float(1 << u_texlod.z) + float(u_texlod.w) / 16.0;\n"
     "    if (lod <= 0.0 || u_texlod.x < 2) {\n"
