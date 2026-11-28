@@ -45,6 +45,10 @@ their SD card's path and needs their keys:
   [Switch-NSP-Forwarder](https://github.com/TooTallNate/switch-nsp-forwarder), both on the console.
 - [NTON](https://github.com/rlaphoenix/nton) on a PC: `nton build "<SD>/switch/NuWorld/NuWorld.nro"`.
 
+**sys-clk profiles follow the title ID.** A forwarder has its own title ID, so the overclock you set for hbmenu or for a
+game does not apply to it: heavy levels (Arctic Antics, for example) then run at stock clocks and slow down. After
+creating the forwarder, open it, then set the CPU and GPU clocks for it in sys-clk (see [Overclock](#overclock)).
+
 Installing a forwarder means installing an unsigned NSP, which is up to you. Do not move or rename `NuWorld.nro`
 afterwards, or the forwarder stops working; replacing it with a newer build at the same path is fine.
 
