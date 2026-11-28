@@ -468,6 +468,11 @@ bool nw_debug_event(const SDL_Event *e)
     }
 }
 
+bool nw_debug_shown(void)
+{
+    return nw_debug.shown || nw_debug.prompt;
+}
+
 bool nw_debug_wants_keyboard(void)
 {
     return (nw_debug.shown || nw_debug.prompt) && ImGui::GetIO().WantCaptureKeyboard;

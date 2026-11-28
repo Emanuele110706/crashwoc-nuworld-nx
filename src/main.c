@@ -1336,6 +1336,9 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
             nw_video_event(&event);
             nw_profiles_event(&event);
         }
+#ifdef NW_SWITCH
+        nw_input_hold_pad(nw_debug_shown());
+#endif
         nw_input_poll(!nw_debug_wants_keyboard());
         if (nw_game_state() == NW_GAME_FATAL) {
             nw_discord_stop();

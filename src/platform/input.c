@@ -300,6 +300,13 @@ static void nw_input_prompts(void)
     nw_font3d_prompts(&p);
 }
 
+static bool nw_input_pad_held;
+
+void nw_input_hold_pad(bool on)
+{
+    nw_input_pad_held = on;
+}
+
 void nw_input_poll(bool keyboard)
 {
     NwPadInput in = { 0, 0x80, 0x80, 0x80, 0x80, 0, 0 };
@@ -307,7 +314,7 @@ void nw_input_poll(bool keyboard)
     nw_nameentry_set_pad(nw_input_pad != NULL);
     nw_input_text(naming && keyboard);
     nw_input_keyboard_on = keyboard;
-    if (nw_input_pad && !nw_input_listening) {
+    if (nw_input_pad && !nw_input_listening && !nw_input_pad_held) {
         nw_input_gamepad(nw_input_pad, &nw_input_controls, &in);
         if (in.buttons || in.l2 || in.r2 || nw_input_stick_used(in.lx) || nw_input_stick_used(in.ly) ||
             nw_input_stick_used(in.rx) || nw_input_stick_used(in.ry)) {

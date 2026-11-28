@@ -18,6 +18,8 @@ void nw_debug_shutdown(void);
 /* True when the window should ignore the event. */
 bool nw_debug_event(const SDL_Event *e);
 bool nw_debug_wants_keyboard(void);
+/* The menu or a prompt is up (the Switch gives it the gamepad then). */
+bool nw_debug_shown(void);
 void nw_debug_show(bool shown);
 
 void nw_debug_frame(void);

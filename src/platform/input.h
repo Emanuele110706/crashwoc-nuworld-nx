@@ -10,6 +10,8 @@
 /* Opens the first gamepad that connects; when it goes, the next one still connected. */
 void nw_input_event(const SDL_Event *event);
 void nw_input_poll(bool keyboard);
+/* While on, the game gets a released pad: the gamepad drives the menu (the Switch, which has no mouse). */
+void nw_input_hold_pad(bool on);
 void nw_input_shutdown(void);
 
 typedef enum NwInputListen {
