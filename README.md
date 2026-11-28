@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-0084ff?style=flat-square" alt="license">
 </p>
 
-<!-- GAMEPLAY VIDEO: edit this file on GitHub, drag the .mp4 into the editor, and paste the link it gives here on its own line. -->
+<!-- GAMEPLAY VIDEO: 
 
 ---
 
@@ -70,3 +70,9 @@ The documentation of the PC version is kept in [docs/pc.md](docs/pc.md). Third p
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).
+
+
+
+
+
+
