@@ -4,6 +4,10 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 
+#ifdef NW_SWITCH
+extern "C" bool nw_switch_glad_load(void); /* src/platform/switch/imgui_gl.cpp */
+#endif
+
 #define NW_UI_FONT_SIZE 20.0f
 #define NW_UI_COMPACT_FONT_SIZE 22.0f
 
@@ -124,6 +128,13 @@ bool nw_ui_init(NwPlatform *p, bool compact)
         ImGui::DestroyContext();
         return SDL_SetError("Dear ImGui could not start");
     }
+#ifdef NW_SWITCH
+    if (!nw_switch_glad_load()) {
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+        return SDL_SetError("Dear ImGui could not load OpenGL (glad)");
+    }
+#endif
     if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();

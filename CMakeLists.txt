@@ -95,6 +95,13 @@ target_include_directories(nuworld_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${img
 target_compile_definitions(nuworld_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_compile_options(nuworld_imgui PRIVATE -fno-exceptions -fno-rtti)
 target_link_libraries(nuworld_imgui PUBLIC SDL3::SDL3 ${CMAKE_DL_LIBS})
+if(NW_SWITCH)
+  # GL through switch-glad (src/platform/switch/imgui_gl.cpp) in place of imgui's dlopen loader.
+  get_target_property(nw_imgui_src nuworld_imgui SOURCES)
+  list(REMOVE_ITEM nw_imgui_src ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
+  set_property(TARGET nuworld_imgui PROPERTY SOURCES ${nw_imgui_src} src/platform/switch/imgui_gl.cpp)
+  target_link_libraries(nuworld_imgui PUBLIC glad)
+endif()
 
 # build/gen/<name>.c defines <name>[] and <name>_size.
 function(nw_embed target name file)
@@ -252,6 +259,11 @@ add_library(nuworld_frontend STATIC
 target_include_directories(nuworld_frontend PUBLIC src)
 target_compile_options(nuworld_frontend PRIVATE -Wall -Wextra)
 target_link_libraries(nuworld_frontend PUBLIC nuworld_vfs nuworld_save)
+if(NW_SWITCH)
+  get_target_property(nw_frontend_src nuworld_frontend SOURCES)
+  list(REMOVE_ITEM nw_frontend_src src/platform/discord.c)
+  set_property(TARGET nuworld_frontend PROPERTY SOURCES ${nw_frontend_src} src/platform/switch/discord_stub.c)
+endif()
 
 set(NW_SAVE_SOURCES
   src/save/saveio.c

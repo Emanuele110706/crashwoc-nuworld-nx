@@ -1,0 +1,24 @@
+--- a/src/sdk/newlib/libc/stdlib/rand.c
++++ b/src/sdk/newlib/libc/stdlib/rand.c
+@@ -6,6 +6,12 @@
+  *   0x002710a0 rand
+  */
+ 
++#ifdef __SWITCH__
++/* The EE newlib's reent under another name: devkitA64's newlib has its own struct _reent and _impure_ptr. */
++#define _reent nw_ee_reent
++#define _impure_ptr nw_ee_impure_ptr
++#endif
++
+ #define RAND_MAX 0x7FFFFFFF
+ 
+ struct _reent {
+@@ -50,3 +56,8 @@
+     reent->_new._reent._rand_next = reent->_new._reent._rand_next * 1103515245 + 12345;
+     return reent->_new._reent._rand_next & RAND_MAX;
+ }
++
++#ifdef __SWITCH__
++#undef _reent
++#undef _impure_ptr
++#endif
