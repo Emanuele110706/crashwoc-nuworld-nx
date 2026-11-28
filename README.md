@@ -2,35 +2,50 @@
   <img src="assets/branding/nuworld-icon.svg" width="144" alt="NuWorld">
 </p>
 
-<h1 align="center">CrashWOC: NuWorld</h1>
+<h1 align="center">CrashWOC: NuWorld NX</h1>
 
 <p align="center">
-  A native PC port of <i>Crash Bandicoot: The Wrath of Cortex</i> (PS2)
+  Native <b>Nintendo Switch</b> port of <i>Crash Bandicoot: The Wrath of Cortex</i><br>
+  An unofficial homebrew port of <a href="https://github.com/denzi-gh/crashwoc-nuworld">CrashWOC: NuWorld</a> by denzi
 </p>
 
 <p align="center">
-  <a href="#download">Download</a> ·
-  <a href="#first-startup">First startup</a> ·
-  <a href="#settings">Settings</a> ·
-  <a href="#movement-beta">Movement Beta</a> ·
-  <a href="#building">Building</a> ·
-  <a href="https://discord.gg/kmCPpW4KvJ">Discord</a> ·
-  <a href="https://github.com/denzi-gh/crashwoc-decomp-ps2">Decompilation</a>
+  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/tag/switch-v1.0"><b>Download</b></a> ·
+  <a href="docs/switch.md">Install guide</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#credits">Credits</a> ·
+  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/issues/new/choose">Report a bug</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/denzi-gh/crashwoc-nuworld/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdenzi.dev%2Fapi%2Fdownloads%2Fdenzi-gh%2Fcrashwoc-nuworld&style=flat-square" alt="downloads"></a>
-  <a href="https://github.com/denzi-gh/crashwoc-nuworld/stargazers"><img src="https://img.shields.io/github/stars/denzi-gh/crashwoc-nuworld?style=flat-square&color=0084ff" alt="stars"></a>
-  <a href="https://github.com/denzi-gh/crashwoc-nuworld/releases/latest"><img src="https://img.shields.io/github/v/release/denzi-gh/crashwoc-nuworld?style=flat-square&label=release" alt="release"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0084ff?style=flat-square" alt="platform">
-  <a href="https://discord.gg/kmCPpW4KvJ"><img src="https://img.shields.io/badge/discord-join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="discord"></a>
+  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases"><img src="https://img.shields.io/github/v/release/Emanuele110706/crashwoc-nuworld-nx?style=flat-square&label=release" alt="release"></a>
+  <img src="https://img.shields.io/badge/platform-Nintendo%20Switch-e60012?style=flat-square" alt="platform">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-0084ff?style=flat-square" alt="license">
 </p>
+
+<!-- GAMEPLAY VIDEO: edit this file on GitHub, drag the .mp4 into the editor, and paste the link it gives here on its own line. -->
 
 ---
 
-NuWorld is not an emulator or a static recomp. It runs the game's own code, rebuilt from the
-[decompilation](https://github.com/denzi-gh/crashwoc-decomp-ps2), natively on PC. It contains no game data: you
-need your own copy of the game.
+The whole game runs on a Switch, start to end, docked and handheld. It is the same native code as the PC version of
+NuWorld, which runs the game's own code rebuilt from the
+[decompilation](https://github.com/denzi-gh/crashwoc-decomp-ps2), built here for the console. It is not an emulator.
+
+**It contains no game data.** You need your own copy of the game and a Switch that runs homebrew (Atmosphère).
+
+## Performance
+
+- 60 fps in nearly every level with the overclock (CPU 1785 MHz, GPU 921 MHz, set with sys-clk).
+- Crash and Burn runs at about 40 fps.
+- Saves and settings work. L3 + R3 opens the settings menu, with a cursor driven by the Joy-Con.
+- Tested on a Switch 1 with the PAL v2.01 Platinum disc.
+
+## Download and install
+
+Get `NuWorld.nro` from the [latest release](https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/tag/switch-v1.0)
+and follow the [install guide](docs/switch.md) (it also covers the forwarder, the overclock and the controls).
+
+## Supported discs
 
 | Region | Release | Version | Serial |
 |---|---|---|---|
@@ -39,111 +54,18 @@ need your own copy of the game.
 | USA | Original | v1.00 | SLUS-20238 |
 | USA | Greatest Hits | v1.01 | SLUS-20238 |
 
-> [!NOTE]
-> This is the **movement beta**. The whole game runs from start to end, but the Beta aims to find the right controls for the future release.
-> Pull requests are open to collaborators only for now.
-
-> [!TIP]
-> **Nintendo Switch:** this fork adds an unofficial homebrew port, see [docs/switch.md](docs/switch.md). NuWorld is
-> made by denzi and its contributors: support the original project.
-
-## Features
-
-- N. Hanced Movement for Crash, Coco and every vehicle, tunable in the game, or the original movement; profiles to
-  save and share your tuning
-- 60 Hz on every disc, any aspect ratio, frame interpolation, draw distance up to 400 %
-- Window, fullscreen and borderless, resolution scale, MSAA, enhanced gems and relics
-- Remappable gamepad and keyboard, rumble, button prompts
-- Autosave next to 100 manual slots, readable saves, import from and export to PCSX2 memory cards
-- Air indicator, boss health, camera stability, longer time trial names, the loading minigame in the hub
-
-## Download
-
-Get the latest build from [Releases](https://github.com/denzi-gh/crashwoc-nuworld/releases/latest).
-
-| Platform | Package | Start |
-|---|---|---|
-| Windows (x64) | `CrashWOC-NuWorld-v…-windows-x64.zip` | `NuWorld.exe` |
-| Linux (x86_64) | `CrashWOC-NuWorld-v…-linux-x86_64.tar.gz` | `./NuWorld` |
-
-- Windows: the exe is not signed, so Windows may warn about an unrecognised app: *More info*, then *Run anyway*.
-- Linux: needs glibc 2.35 or newer (Ubuntu 22.04 or later) and OpenGL 3.3.
-
-## First startup
-
-On the first start NuWorld asks for your disc image (`.iso`, or `.bin`/`.cue`), checks it and imports it. After that
-the game starts right away.
-
-### Data folder
-
-Settings (`settings.toml`), saves, screenshots and the log (`nuworld.log`) are kept in
-
-| | |
-|---|---|
-| Windows | `%APPDATA%\crashwoc-nuworld\` |
-| Linux | `~/.local/share/crashwoc-nuworld/` (`$XDG_DATA_HOME`) |
-
-## Settings
-
-| Key | |
-|---|---|
-| F1 | Menu: settings, gameplay, saves, N. Hanced Movement, help |
-| F2 | Crash's movement (F3 to F10: Coco and the vehicles) |
-| F11 | Fullscreen |
-| F12 | Screenshot |
-| Ctrl+V | Apply a copied movement profile |
-
-Changes are saved to `settings.toml`.
-
-> [!NOTE]
-> The settings menu is a debug menu. Proper in-game settings screens come with v1.0.
-
-## Movement Beta
-
-Tune your movement and share it as a profile: F1 > N. Hanced Movement > Profiles.
-
-<p align="center">
-  <img src="docs/images/movement-profiles.png" width="600" alt="The Profiles window">
-</p>
-
-- **Save** and **Load** your own profiles, **Copy** or **Export** them to share.
-- **Copy** on a movement panel copies only that character.
-- **Ctrl+V** in the game applies a copied profile. A Coco profile changes only Coco.
-- **Drop** a profile file onto the window to import it.
-
-<p align="center">
-  <img src="docs/images/movement-profiles-apply.png" width="373" alt="Apply a copied profile">
-  <img src="docs/images/movement-profiles-import.png" width="404" alt="Import a dropped profile">
-</p>
-
-## Feedback
-
-Found a bug, or something about the movement feels wrong? Open an issue with one of the
-[forms](https://github.com/denzi-gh/crashwoc-nuworld/issues/new/choose) (Beta Feedback, Bug report, Crash / freeze, ...).
-In the game, F1 > Help opens them and copies your system info for the report. Updates are posted on
-[Discord](https://discord.gg/kmCPpW4KvJ).
-
-## Building
-
-Needs Clang, CMake 3.25+, Ninja and Python 3.11+. On Windows,
-use an MSYS2 CLANG64 shell. On Linux, SDL3 is built from source and needs the X11, Wayland and audio development
-packages that the `linux` job of [build.yml](.github/workflows/build.yml) installs.
-
-```sh
-git clone --recursive https://github.com/denzi-gh/crashwoc-nuworld.git
-cd crashwoc-nuworld
-cmake --preset release
-cmake --build --preset release
-```
-
 ## Credits
 
-- [Kenney](https://kenney.nl) Input Prompts (CC0)
-- Atkinson Hyperlegible (SIL OFL)
-- [SDL3](https://libsdl.org)
-- [Dear ImGui](https://github.com/ocornut/imgui)
-- SPU2 interpolation table and reverb filter from [PCSX2](https://pcsx2.net)
+**NuWorld and the decompilation are the work of [denzi](https://github.com/denzi-gh) and its contributors.** Without
+them this port would not exist. If you enjoy it, support them: star the
+[NuWorld repository](https://github.com/denzi-gh/crashwoc-nuworld) and join their
+[Discord](https://discord.gg/kmCPpW4KvJ). Problems with the PC version go to them.
+Problems with the Switch version go to [this repository's issues](https://github.com/Emanuele110706/crashwoc-nuworld-nx/issues).
 
+**Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)), built together with
+Claude (Anthropic's AI) and tested on a real Switch.
+
+The documentation of the PC version is kept in [docs/pc.md](docs/pc.md). Third party credits are listed there too.
 
 ## License
 
