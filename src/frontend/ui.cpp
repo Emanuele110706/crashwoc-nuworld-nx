@@ -119,7 +119,8 @@ bool nw_ui_init(NwPlatform *p, bool compact)
     io.LogFilename = NULL;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
 #ifdef NW_SWITCH
-    io.ConfigNavSwapGamepadButtons = true; /* Nintendo's A (east) confirms, B (south) goes back */
+    /* The Joy-Con drive the menu as a keyboard (src/frontend/debug.cpp), not through Dear ImGui's gamepad input. */
+    io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
 #endif
 
     nw_ui_window = p->window;

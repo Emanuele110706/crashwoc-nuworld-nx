@@ -572,9 +572,16 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     return &tex;
 }
 
+#ifdef NW_SWITCH
+static unsigned nw_gpu_dst; /* frame copies this frame (the perf line) */
+#endif
+
 static const NwVuTexture *nw_be_dst(void)
 {
     static NwVuTexture tex;
+#ifdef NW_SWITCH
+    nw_gpu_dst++;
+#endif
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
@@ -1446,6 +1453,45 @@ enum { NW_PERF_JOBS, NW_PERF_INTERP, NW_PERF_UPLOAD, NW_PERF_SIL, NW_PERF_DRAW, 
 static const char *const nw_perf_names[NW_PERF_N] = { "jobs", "interp", "upload", "sil", "draw", "skin", "tris",
                                                       "part", "sprites", "other", "present" };
 static uint64_t nw_perf_ns[NW_PERF_N], nw_perf_calls[NW_PERF_N], nw_perf_frames;
+/* One frame in 120 is timed on the GPU itself (GL_TIME_ELAPSED around each phase and command): where the GPU's
+ * time goes, which the CPU times above only show as waits. */
+#define NW_GPU_QUERIES 2048
+static GLuint nw_gpu_q[NW_GPU_QUERIES];
+static uint8_t nw_gpu_k[NW_GPU_QUERIES];
+static int nw_gpu_n;
+static bool nw_gpu_on, nw_gpu_made;
+static uint64_t nw_gpu_ns[NW_PERF_N], nw_gpu_calls[NW_PERF_N], nw_gpu_frames_timed;
+static unsigned nw_gpu_dst_timed;
+
+static void nw_gpu_begin(int k)
+{
+    if (nw_gpu_on && nw_gpu_n < NW_GPU_QUERIES) {
+        nw_gpu_k[nw_gpu_n] = (uint8_t)k;
+        glBeginQuery(GL_TIME_ELAPSED, nw_gpu_q[nw_gpu_n]);
+    }
+}
+
+static void nw_gpu_end(void)
+{
+    if (nw_gpu_on && nw_gpu_n < NW_GPU_QUERIES) {
+        glEndQuery(GL_TIME_ELAPSED);
+        nw_gpu_n++;
+    }
+}
+
+static void nw_gpu_collect(void)
+{
+    for (int i = 0; i < nw_gpu_n; i++) {
+        uint64_t ns = 0;
+        glGetQueryObjectui64v(nw_gpu_q[i], GL_QUERY_RESULT, &ns);
+        nw_gpu_ns[nw_gpu_k[i]] += ns;
+        nw_gpu_calls[nw_gpu_k[i]]++;
+    }
+    nw_gpu_frames_timed++;
+    nw_gpu_dst_timed += nw_gpu_dst;
+    nw_gpu_n = 0;
+    nw_gpu_on = false;
+}
 #define NW_PERF_T() SDL_GetTicksNS()
 #define NW_PERF_ADD(k, t0) (nw_perf_ns[(k)] += SDL_GetTicksNS() - (t0), nw_perf_calls[(k)]++)
 
@@ -1459,13 +1505,37 @@ void nw_backend_perf(char *out, size_t size)
                                       (unsigned long long)(nw_perf_frames ? nw_perf_calls[k] / nw_perf_frames : 0));
         }
     }
+    if (nw_gpu_frames_timed && n < size) {
+        uint64_t total = 0;
+        for (int k = 0; k < NW_PERF_N; k++) {
+            total += nw_gpu_ns[k];
+        }
+        n += (size_t)SDL_snprintf(out + n, size - n, " | GPU %.1f ms/frame:", total / 1e6 / (double)nw_gpu_frames_timed);
+        for (int k = 0; k < NW_PERF_N && n < size; k++) {
+            if (nw_gpu_calls[k]) {
+                n += (size_t)SDL_snprintf(out + n, size - n, " %s %.1f ms/%llu", nw_perf_names[k],
+                                          nw_gpu_ns[k] / 1e6 / (double)nw_gpu_frames_timed,
+                                          (unsigned long long)(nw_gpu_calls[k] / nw_gpu_frames_timed));
+            }
+        }
+        if (n < size) {
+            n += (size_t)SDL_snprintf(out + n, size - n, " frame copies %u/frame",
+                                      nw_gpu_dst_timed / (unsigned)nw_gpu_frames_timed);
+        }
+    }
     SDL_memset(nw_perf_ns, 0, sizeof(nw_perf_ns));
     SDL_memset(nw_perf_calls, 0, sizeof(nw_perf_calls));
     nw_perf_frames = 0;
+    SDL_memset(nw_gpu_ns, 0, sizeof(nw_gpu_ns));
+    SDL_memset(nw_gpu_calls, 0, sizeof(nw_gpu_calls));
+    nw_gpu_frames_timed = 0;
+    nw_gpu_dst_timed = 0;
 }
 #else
 #define NW_PERF_T() 0
 #define NW_PERF_ADD(k, t0) ((void)(t0))
+#define nw_gpu_begin(k) ((void)0)
+#define nw_gpu_end() ((void)0)
 #endif
 
 static void nw_be_run(const NwPacket *p, NwBeSurf *back)
@@ -1485,6 +1555,7 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     glPolygonMode(GL_FRONT_AND_BACK, nw_be.wireframe ? GL_LINE : GL_FILL);
     nw_crash_phase("upload the frame's rects, verts, particles and palettes", 0, 0);
     uint64_t pt = NW_PERF_T();
+    nw_gpu_begin(NW_PERF_UPLOAD);
     nw_be_rects(p);
     nw_be_verts(p);
     nw_be_ptls(p);
@@ -1498,9 +1569,12 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)p->nidx * (GLsizeiptr)sizeof(uint32_t), p->idx,
                      GL_STREAM_DRAW);
     }
+    nw_gpu_end();
     NW_PERF_ADD(NW_PERF_UPLOAD, pt);
     pt = NW_PERF_T();
+    nw_gpu_begin(NW_PERF_SIL);
     nw_be_silhouettes(p);
+    nw_gpu_end();
     NW_PERF_ADD(NW_PERF_SIL, pt);
     if (nw_be.nsil) {
         nw_be_bind(back, nw_be.shown_w, nw_be.shown_h);
@@ -1521,6 +1595,7 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
                  : c->op == NW_CMD_SPRITES                       ? NW_PERF_SPRITES
                                                                  : NW_PERF_OTHER;
         (void)ck;
+        nw_gpu_begin(ck);
         switch (c->op) {
         case NW_CMD_DRAW:
         case NW_CMD_DRAW_OT:
@@ -1556,6 +1631,7 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
             }
             break;
         }
+        nw_gpu_end();
         NW_PERF_ADD(ck, ct);
     }
     nw_be_gems_flush(p, NULL);
@@ -1656,6 +1732,14 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     }
 #ifdef NW_SWITCH
     nw_perf_frames++;
+    if (!nw_gpu_made) {
+        glGenQueries(NW_GPU_QUERIES, nw_gpu_q);
+        nw_gpu_made = true;
+    }
+    static unsigned nw_gpu_tick;
+    nw_gpu_on = ++nw_gpu_tick % 120 == 0;
+    nw_gpu_n = 0;
+    nw_gpu_dst = 0;
 #endif
     uint64_t ft = NW_PERF_T();
     uint32_t njobs = nw_gpu_take(p ? p->seq : 0, &nw_be.jobs, &nw_be.jobcap);
@@ -1701,6 +1785,7 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     }
     nw_crash_phase("present", 0, 0);
     ft = NW_PERF_T();
+    nw_gpu_begin(NW_PERF_PRESENT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1708,7 +1793,13 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     if (back) {
         nw_be_present(back, bw, bh, (width - w) / 2, (height - h) / 2, w, h);
     }
+    nw_gpu_end();
     NW_PERF_ADD(NW_PERF_PRESENT, ft);
+#ifdef NW_SWITCH
+    if (nw_gpu_on) {
+        nw_gpu_collect();
+    }
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (nw_be.runs && !nw_be.checked) {
         GLenum e = glGetError();

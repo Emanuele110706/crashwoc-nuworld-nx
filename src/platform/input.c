@@ -306,6 +306,11 @@ static void nw_input_prompts(void)
 
 static bool nw_input_pad_held;
 
+SDL_Gamepad *nw_input_gamepad_handle(void)
+{
+    return nw_input_pad;
+}
+
 void nw_input_hold_pad(bool on)
 {
     nw_input_pad_held = on;
