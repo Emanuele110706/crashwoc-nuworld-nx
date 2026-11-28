@@ -1,0 +1,61 @@
+name: switch
+
+# Nintendo Switch homebrew build (devkitA64 + libnx).
+# Stage 0: checks the toolchain the port needs (devkitA64, libnx, switch-mesa, clang 22, sdl3-nx).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: switch-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDL3_NX_REF: switch-sdl3-deko3d
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - name: Base tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates wget gnupg lsb-release \
+            software-properties-common python3 python3-pip python3-venv ninja-build cmake file
+          cat /etc/os-release
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Clang 22
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          bash llvm.sh 22
+          clang-22 --version
+          clang-22 --target=aarch64-none-elf -print-targets | grep -i aarch64
+      - name: Switch packages
+        run: |
+          echo "DEVKITPRO=$DEVKITPRO"
+          ls $DEVKITPRO
+          dkp-pacman -Q | grep -Ei "libnx|mesa|libdrm|sdl|glad|deko3d" || true
+          dkp-pacman -Sy --noconfirm --needed switch-mesa switch-libdrm_nouveau switch-glad || true
+          aarch64-none-elf-gcc --version | head -1
+          ls $DEVKITPRO/cmake
+      - name: Python for the decomp generator
+        run: |
+          python3 --version
+          python3 -m pip install --break-system-packages -r tools/requirements.txt
+      - name: Build sdl3-nx
+        run: |
+          git clone --depth 1 -b "$SDL3_NX_REF" https://github.com/nx-mod/sdl3-nx.git /tmp/sdl3-nx
+          cmake -S /tmp/sdl3-nx -B /tmp/sdl3-nx/build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake \
+            -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build /tmp/sdl3-nx/build
+          cmake --install /tmp/sdl3-nx/build --prefix /opt/sdl3-nx
+          ls -R /opt/sdl3-nx | head -40

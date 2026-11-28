@@ -1,9 +1,8 @@
 name: build
 
+# NX fork: the PC builds only run by hand, to keep the private repo's Actions minutes for the Switch build.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
   workflow_call: # release.yml
 
 permissions:
