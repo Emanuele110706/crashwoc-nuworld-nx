@@ -103,6 +103,8 @@ if(NW_SWITCH)
   target_include_directories(nuworld_imgui SYSTEM PUBLIC ${NW_DKP}/portlibs/switch/include)
   target_link_directories(nuworld_imgui PUBLIC ${NW_DKP}/portlibs/switch/lib)
   target_link_libraries(nuworld_imgui PUBLIC glad)
+  # No shell to open links in (execvp, waitpid).
+  target_compile_definitions(nuworld_imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 endif()
 
 # build/gen/<name>.c defines <name>[] and <name>_size.
