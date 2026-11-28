@@ -18,7 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: switch-${{ github.ref }}
+  # By event, so a push never cancels a release started by hand.
+  group: switch-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
