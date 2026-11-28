@@ -170,7 +170,7 @@ def main(argv: list[str]) -> int:
         return 1
     opt = [a for a in args if re.fullmatch(r"-O[0-3sz]?", a)][-1:]
     codegen = [a for a in args if a.startswith(("-m", "--target", "-ffunction-sections", "-fdata-sections"))
-               or a in ("-fPIC", "-fpic", "-fPIE", "-fpie", "-fno-pic", "-fno-pie")]
+               or a in ("-fPIC", "-fpic", "-fPIE", "-fpie", "-fno-pic", "-fno-pie", "-femulated-tls")]
     r = subprocess.run([cc, *opt, *codegen, "-Wno-unused-command-line-argument", "-Xclang", "-disable-llvm-passes",
                         "-c", str(ll), "-o", obj])
     if r.returncode == 0:

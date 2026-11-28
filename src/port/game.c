@@ -10,6 +10,7 @@
 #include "platform/log.h"
 #include "port/fptrap.h"
 #include "port/ps2video.h"
+#include "hle/fpcr.h"
 
 /* A yield that finds more edges than this delivers only this many (the game was stalled, not slow). */
 #define NW_GAME_MAX_CATCHUP 8
@@ -78,6 +79,9 @@ void nw_game_host_enter(void)
 #if defined(__x86_64__) || defined(_M_X64)
     /* The EE FPU rounds toward zero and has no denormals (FTZ, DAZ); doubles: tools/softdouble.py. */
     _mm_setcsr(_mm_getcsr() | 0xE040);
+#elif defined(__aarch64__)
+    /* The same on AArch64: round toward zero and flush to zero (src/hle/fpcr.h). */
+    nw_fpcr_set(nw_fpcr_get() | NW_FPCR_RMODE_RZ | NW_FPCR_FZ);
 #endif
     nw_fp_traps_enter();
 }

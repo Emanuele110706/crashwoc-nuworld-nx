@@ -13,6 +13,18 @@
     float r = (expr); \
     _mm_setcsr(csr); \
     return r
+#elif defined(__aarch64__)
+#include "hle/fpcr.h"
+
+#pragma STDC FENV_ACCESS ON
+
+/* Nearest, flush to zero kept, as clearing MXCSR's rounding bits does. */
+#define NW_FPU_NEAREST(expr) \
+    uint64_t fpcr = nw_fpcr_get(); \
+    nw_fpcr_set(fpcr & ~NW_FPCR_RMODE_MASK); \
+    float r = (expr); \
+    nw_fpcr_set(fpcr); \
+    return r
 #else
 #define NW_FPU_NEAREST(expr) return (expr)
 #endif

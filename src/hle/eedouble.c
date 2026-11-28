@@ -14,6 +14,18 @@
     type r = (expr); \
     _mm_setcsr(csr); \
     return r
+#elif defined(__aarch64__)
+#include "hle/fpcr.h"
+
+#pragma STDC FENV_ACCESS ON
+
+/* Nearest, denormals kept: what 0x1F80 is on x86. */
+#define NW_NEAREST(type, expr) \
+    uint64_t fpcr = nw_fpcr_get(); \
+    nw_fpcr_set(fpcr & ~(NW_FPCR_RMODE_MASK | NW_FPCR_FZ)); \
+    type r = (expr); \
+    nw_fpcr_set(fpcr); \
+    return r
 #else
 #define NW_NEAREST(type, expr) return (expr)
 #endif

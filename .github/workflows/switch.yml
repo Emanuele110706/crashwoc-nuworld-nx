@@ -1,7 +1,8 @@
 name: switch
 
 # Nintendo Switch homebrew build (devkitA64 + libnx).
-# Stage 0: checks the toolchain the port needs (devkitA64, libnx, switch-mesa, clang 22, sdl3-nx).
+# GCC (devkitA64) for the port, clang 22 for the decomp units (tools/nxcc.py), sdl3-nx for SDL3.
+# The NuWorld.nro artifact holds no game data: it imports your own disc image on first start.
 on:
   push:
     branches: [main]
@@ -58,4 +59,28 @@ jobs:
             -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
           cmake --build /tmp/sdl3-nx/build
           cmake --install /tmp/sdl3-nx/build --prefix /opt/sdl3-nx
-          ls -R /opt/sdl3-nx | head -40
+      - name: Configure
+        run: |
+          echo "$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin" >> "$GITHUB_PATH"
+          export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
+          cat $DEVKITPRO/cmake/Switch.cmake
+          git config --global --add safe.directory '*'
+          cmake -S . -B build/switch -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/opt/sdl3-nx \
+            -DPython3_EXECUTABLE=$(command -v python3)
+      - name: Build
+        run: |
+          # -k 0: every failing file in one run, not just the first.
+          cmake --build build/switch -- -k 0 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0
+        shell: bash
+      - name: Errors
+        if: failure()
+        run: grep -E "error|undefined reference|FAILED" build.log | sort -u | head -300 || true
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: NuWorld-switch
+          path: build/switch/NuWorld.nro

@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(crashwoc-nuworld VERSION 0.10.1 LANGUAGES C CXX)
 
-if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+  include(cmake/switch.cmake)
+endif()
+
+if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT NW_SWITCH)
   message(WARNING "${PROJECT_NAME} is built and tested with Clang (clang on Linux, CLANG64 on Windows).")
 endif()
 
@@ -292,6 +296,7 @@ target_include_directories(nuworld_updater PUBLIC src)
 target_compile_options(nuworld_updater PRIVATE -Wall -Wextra)
 target_link_libraries(nuworld_updater PUBLIC nuworld_updater_deps nuworld_port nuworld_save nuworld_vfs)
 
+if(NOT NW_SWITCH)
 add_executable(nuworld-updater src/updater/main.cpp src/frontend/ui.cpp src/gfx/gl.c)
 set_target_properties(nuworld-updater PROPERTIES OUTPUT_NAME NuWorldUpdater)
 target_include_directories(nuworld-updater PRIVATE src)
@@ -308,6 +313,7 @@ if(MINGW)
   target_link_options(nuworld-updater PRIVATE -static-libstdc++)
 endif()
 add_dependencies(crashwoc-nuworld nuworld-updater)
+endif()
 
 if(NUWORLD_TESTS)
   enable_testing()
@@ -439,4 +445,8 @@ endif()
 
 if(NUWORLD_DECOMP)
   include(cmake/decomp.cmake)
+endif()
+
+if(NW_SWITCH)
+  nw_switch_nro(crashwoc-nuworld)
 endif()
