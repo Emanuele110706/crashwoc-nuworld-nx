@@ -7,6 +7,9 @@
 #include <stdio.h>
 
 #include <SDL3/SDL.h>
+#ifdef __SWITCH__
+#include <unistd.h> /* fsync */
+#endif
 
 #include "app.h"
 #include "platform/buildid.h"
@@ -46,6 +49,9 @@ static const struct {
 static struct {
     SDL_SpinLock lock;
     SDL_IOStream *file;
+#ifdef __SWITCH__
+    FILE *fp; /* the log's FILE, for fsync: the Switch's SD card keeps nothing unsynced when the app is closed */
+#endif
     int argc;
     char **argv;
     SDL_ThreadID main;
@@ -313,6 +319,11 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
         if (nw_log.file) {
             SDL_WriteIO(nw_log.file, line, (size_t)n);
             SDL_FlushIO(nw_log.file);
+#ifdef __SWITCH__
+            if (nw_log.fp) {
+                fsync(fileno(nw_log.fp));
+            }
+#endif
         }
         SDL_UnlockSpinlock(&nw_log.lock);
     }
@@ -478,6 +489,9 @@ static bool nw_log_start(SDL_IOStream *file)
 #endif
     SDL_LockSpinlock(&nw_log.lock);
     nw_log.file = file;
+#ifdef __SWITCH__
+    nw_log.fp = (FILE *)SDL_GetPointerProperty(props, SDL_PROP_IOSTREAM_STDIO_FILE_POINTER, NULL);
+#endif
     SDL_UnlockSpinlock(&nw_log.lock);
     nw_crash_sink(raw, !nw_log.stdio);
     return true;
