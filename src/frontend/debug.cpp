@@ -12,6 +12,7 @@ extern "C" {
 #ifdef NW_SWITCH
 extern "C" {
 #include "platform/input.h"
+#include "platform/log.h"
 }
 #endif
 }
@@ -508,50 +509,72 @@ static void nw_debug_prompt_frame(void)
 }
 
 #ifdef NW_SWITCH
-/* The Switch has no keyboard or mouse: the Joy-Con the game reads become the keys the menu already takes.
- * D-pad or left stick: arrows; A: Space (activate); B: Escape (back); Y: Alt (into and out of the menu bar);
- * L and R: Ctrl+Tab between windows. The menu bar takes focus each time the menu opens. */
+/* The Switch has no keyboard or mouse, and Dear ImGui's keyboard and gamepad navigation never took the Joy-Con
+ * there: the menu gets a mouse instead. Left stick: the cursor (Dear ImGui draws it); A: left click; right stick:
+ * scroll; D-pad: arrow keys (sliders, lists); B: closes the menu. */
 static void nw_debug_pad(bool opened)
 {
     ImGuiIO &io = ImGui::GetIO();
     SDL_Gamepad *pad = nw_input_gamepad_handle();
-    static bool held[9];
-    static const ImGuiKey keys[9] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow,
-                                      ImGuiKey_Space,   ImGuiKey_Escape,    ImGuiKey_LeftAlt,   ImGuiKey_Tab,
-                                      ImGuiKey_LeftCtrl };
-    bool now[9] = { false };
-    if (pad) {
-        int lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-        now[0] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) || ly < -20000;
-        now[1] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || ly > 20000;
-        now[2] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || lx < -20000;
-        now[3] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || lx > 20000;
-        now[4] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST);  /* A */
-        now[5] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH); /* B */
-        now[6] = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);  /* Y */
-        bool lr = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) ||
-                  SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
-        now[7] = lr;
-        now[8] = lr;
-    }
+    static float mx = 120.0f, my = 12.0f;
+    static bool held[6];
+    static uint64_t last;
+    uint64_t now_ns = SDL_GetTicksNS();
+    float dt = last ? (float)(now_ns - last) / 1e9f : 0.0f;
+    last = now_ns;
+    dt = SDL_min(dt, 0.1f);
+    io.MouseDrawCursor = true;
     if (opened) {
-        /* Alt pressed and released alone puts the keyboard focus on the menu bar. */
-        io.AddKeyEvent(ImGuiMod_Alt, true);
-        io.AddKeyEvent(ImGuiKey_LeftAlt, true);
-        io.AddKeyEvent(ImGuiKey_LeftAlt, false);
-        io.AddKeyEvent(ImGuiMod_Alt, false);
+        nw_log_info(NW_LOG_INPUT, "debug menu: gamepad %s, display %.0fx%.0f, app focus %s",
+                    pad ? SDL_GetGamepadName(pad) : "none", io.DisplaySize.x, io.DisplaySize.y,
+                    io.AppFocusLost ? "lost" : "kept");
+        mx = io.DisplaySize.x > 0.0f ? io.DisplaySize.x * 0.1f : 120.0f;
+        my = 12.0f;
+        last = 0;
     }
-    for (int i = 0; i < 9; i++) {
-        if (now[i] != held[i]) {
-            if (keys[i] == ImGuiKey_LeftAlt) {
-                io.AddKeyEvent(ImGuiMod_Alt, now[i]);
-            } else if (keys[i] == ImGuiKey_LeftCtrl) {
-                io.AddKeyEvent(ImGuiMod_Ctrl, now[i]);
-            }
-            io.AddKeyEvent(keys[i], now[i]);
-            held[i] = now[i];
+    if (!pad) {
+        return;
+    }
+    float lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+    float ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+    float ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
+    float speed = 900.0f * (io.DisplaySize.y > 0.0f ? io.DisplaySize.y / 720.0f : 1.0f);
+    if (SDL_fabsf(lx) > 0.15f) {
+        mx += lx * SDL_fabsf(lx) * speed * dt;
+    }
+    if (SDL_fabsf(ly) > 0.15f) {
+        my += ly * SDL_fabsf(ly) * speed * dt;
+    }
+    if (io.DisplaySize.x > 0.0f) {
+        mx = SDL_clamp(mx, 0.0f, io.DisplaySize.x - 1.0f);
+        my = SDL_clamp(my, 0.0f, io.DisplaySize.y - 1.0f);
+    }
+    io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+    io.AddMousePosEvent(mx, my);
+    if (SDL_fabsf(ry) > 0.2f) {
+        io.AddMouseWheelEvent(0.0f, -ry * dt * 12.0f);
+    }
+    bool now[6] = {
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST), /* A */
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH), /* B */
+    };
+    static const ImGuiKey arrows[4] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow };
+    if (now[0] != held[0]) {
+        io.AddMouseButtonEvent(0, now[0]);
+    }
+    for (int i = 0; i < 4; i++) {
+        if (now[i + 1] != held[i + 1]) {
+            io.AddKeyEvent(arrows[i], now[i + 1]);
         }
     }
+    if (now[5] && !held[5] && !opened) {
+        nw_debug_set_shown(false);
+    }
+    SDL_memcpy(held, now, sizeof(held));
 }
 #endif
 
