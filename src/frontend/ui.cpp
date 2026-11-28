@@ -118,6 +118,9 @@ bool nw_ui_init(NwPlatform *p, bool compact)
     io.IniFilename = NULL;
     io.LogFilename = NULL;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+#ifdef NW_SWITCH
+    io.ConfigNavSwapGamepadButtons = true; /* Nintendo's A (east) confirms, B (south) goes back */
+#endif
 
     nw_ui_window = p->window;
     nw_ui_fonts[NW_UI_REGULAR] = nw_ui_add_font(nw_font_regular, nw_font_regular_size, "Atkinson Hyperlegible");

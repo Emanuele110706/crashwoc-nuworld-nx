@@ -427,9 +427,17 @@ void nw_settings_defaults(NwSettings *s)
     s->vsync = NW_VSYNC_ON;
     s->fps = 0;
     s->interpolation = true;
+#ifdef NW_SWITCH
+    /* The Switch's GPU: the PS2's resolution and one texel per lookup (the retail filter samples by hand, 8-16
+     * texel and palette reads a pixel), 60 fps where the PC defaults give 2. */
+    s->scale = 1;
+    s->msaa = 0;
+    s->filter = NW_FILTER_NEAREST;
+#else
     s->scale = 0;
     s->msaa = 0;
     s->filter = NW_FILTER_RETAIL;
+#endif
     s->gems = true;
 #ifdef NW_SWITCH
     s->draw_distance = 100; /* the PS2's: 400 % costs the Switch too much */

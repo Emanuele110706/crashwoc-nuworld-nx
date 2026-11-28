@@ -221,6 +221,10 @@ static void nw_input_type(const SDL_Event *event)
 /* Restarted if the debug UI stopped it; opening hides the letter table if the keyboard was used last. */
 static void nw_input_text(bool wanted)
 {
+#ifdef __SWITCH__
+    /* No software keyboard: the name entry's letter grid takes the Joy-Con, as on the PS2. */
+    wanted = false;
+#endif
     SDL_Window *window = wanted ? SDL_GetKeyboardFocus() : NULL;
     if (wanted && !nw_input_naming) { /* opening: the device used last decides, then each use */
         nw_nameentry_set_keyboard(nw_input_keys_used || !nw_input_pad);
