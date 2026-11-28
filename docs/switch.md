@@ -29,11 +29,24 @@ need your own copy of the game (see the [supported discs](../README.md)).
 
 1. Copy `NuWorld.nro` to `sdmc:/switch/NuWorld/NuWorld.nro`.
 2. Copy your disc image to `sdmc:/switch/NuWorld/import/` (create the folder).
-3. Open the Homebrew Menu **from a game, holding R** (application mode). The album applet does not have enough
+3. Open the Homebrew Menu **from a game, holding R** (application mode), or use a [forwarder](#forwarder-optional). The album applet does not have enough
    memory.
 4. Start NuWorld, press **Import** next to your disc image and wait until it reaches 100%. This takes a while and only
    happens once.
 5. Press **Start game**.
+
+## Forwarder (optional)
+
+A forwarder puts NuWorld on the HOME menu. It starts the `.nro` as an application, with all the memory, so you no
+longer need to hold R on a game. Build your own on your console, since a forwarder made on someone else's points to
+their SD card's path and needs their keys:
+
+- [sphaira](https://github.com/ITotalJustice/sphaira) (the homebrew menu can make forwarders), or
+  [Switch-NSP-Forwarder](https://github.com/TooTallNate/switch-nsp-forwarder), both on the console.
+- [NTON](https://github.com/rlaphoenix/nton) on a PC: `nton build "<SD>/switch/NuWorld/NuWorld.nro"`.
+
+Installing a forwarder means installing an unsigned NSP, which is up to you. Do not move or rename `NuWorld.nro`
+afterwards, or the forwarder stops working; replacing it with a newer build at the same path is fine.
 
 ## Overclock
 
