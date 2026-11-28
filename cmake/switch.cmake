@@ -34,3 +34,9 @@ function(nw_switch_nro target)
     COMMENT "Packing NuWorld.nro"
     VERBATIM)
 endfunction()
+
+# $<LINK_LIBRARY:WHOLE_ARCHIVE,...> (the game library): CMake knows it per platform, not for NintendoSwitch.
+foreach(lang C CXX)
+  set(CMAKE_${lang}_LINK_LIBRARY_USING_WHOLE_ARCHIVE "LINKER:--whole-archive" "<LINK_ITEM>" "LINKER:--no-whole-archive")
+  set(CMAKE_${lang}_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED TRUE)
+endforeach()
