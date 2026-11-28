@@ -9,6 +9,154 @@
 #include "gfx/gl.h"
 #include "gfx/vif.h"
 
+#ifdef NW_SWITCH
+/* The Switch's CPU spends most of a busy frame (2000 draws) in the driver's uniform calls, which nw_vu_use makes
+ * for every draw whether or not a value changed: each program's last values are kept here and a call that would
+ * repeat one is skipped. Keyed by GL program and location; values past 64 bytes always go through. */
+#define NW_UC_PROGS 64
+#define NW_UC_LOCS 128
+static struct {
+    uint8_t n;
+    uint32_t d[16];
+} nw_uc[NW_UC_PROGS][NW_UC_LOCS];
+static GLuint nw_uc_prog;
+
+static bool nw_uc_same(GLint loc, const void *data, size_t bytes)
+{
+    if (loc < 0) {
+        return true;
+    }
+    if (nw_uc_prog >= NW_UC_PROGS || loc >= NW_UC_LOCS || bytes > sizeof(nw_uc[0][0].d)) {
+        return false;
+    }
+    if (nw_uc[nw_uc_prog][loc].n == bytes && memcmp(nw_uc[nw_uc_prog][loc].d, data, bytes) == 0) {
+        return true;
+    }
+    memcpy(nw_uc[nw_uc_prog][loc].d, data, bytes);
+    nw_uc[nw_uc_prog][loc].n = (uint8_t)bytes;
+    return false;
+}
+
+static void nw_uc_link(GLuint p)
+{
+    nw_glLinkProgram(p);
+    if (p < NW_UC_PROGS) {
+        memset(nw_uc[p], 0, sizeof(nw_uc[p]));
+    }
+}
+static void nw_uc_use(GLuint p)
+{
+    nw_glUseProgram(p);
+    nw_uc_prog = p;
+}
+static void nw_uc_4fv(GLint l, GLsizei c, const GLfloat *v)
+{
+    if (!nw_uc_same(l, v, (size_t)c * 16)) {
+        nw_glUniform4fv(l, c, v);
+    }
+}
+static void nw_uc_3fv(GLint l, GLsizei c, const GLfloat *v)
+{
+    if (!nw_uc_same(l, v, (size_t)c * 12)) {
+        nw_glUniform3fv(l, c, v);
+    }
+}
+static void nw_uc_m4(GLint l, GLsizei c, GLboolean tr, const GLfloat *v)
+{
+    if (tr || !nw_uc_same(l, v, (size_t)c * 64)) {
+        nw_glUniformMatrix4fv(l, c, tr, v);
+    }
+}
+static void nw_uc_m3(GLint l, GLsizei c, GLboolean tr, const GLfloat *v)
+{
+    if (tr || !nw_uc_same(l, v, (size_t)c * 36)) {
+        nw_glUniformMatrix3fv(l, c, tr, v);
+    }
+}
+static void nw_uc_1i(GLint l, GLint a)
+{
+    if (!nw_uc_same(l, &a, sizeof(a))) {
+        nw_glUniform1i(l, a);
+    }
+}
+static void nw_uc_2i(GLint l, GLint a, GLint b)
+{
+    const GLint v[2] = { a, b };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform2i(l, a, b);
+    }
+}
+static void nw_uc_3i(GLint l, GLint a, GLint b, GLint c)
+{
+    const GLint v[3] = { a, b, c };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform3i(l, a, b, c);
+    }
+}
+static void nw_uc_4i(GLint l, GLint a, GLint b, GLint c, GLint d)
+{
+    const GLint v[4] = { a, b, c, d };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform4i(l, a, b, c, d);
+    }
+}
+static void nw_uc_3ui(GLint l, GLuint a, GLuint b, GLuint c)
+{
+    const GLuint v[3] = { a, b, c };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform3ui(l, a, b, c);
+    }
+}
+static void nw_uc_4ui(GLint l, GLuint a, GLuint b, GLuint c, GLuint d)
+{
+    const GLuint v[4] = { a, b, c, d };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform4ui(l, a, b, c, d);
+    }
+}
+static void nw_uc_4f(GLint l, GLfloat a, GLfloat b, GLfloat c, GLfloat d)
+{
+    const GLfloat v[4] = { a, b, c, d };
+    if (!nw_uc_same(l, v, sizeof(v))) {
+        nw_glUniform4f(l, a, b, c, d);
+    }
+}
+static void nw_uc_4uiv(GLint l, GLsizei c, const GLuint *v)
+{
+    if (!nw_uc_same(l, v, (size_t)c * 16)) {
+        nw_glUniform4uiv(l, c, v);
+    }
+}
+#undef glLinkProgram
+#undef glUseProgram
+#undef glUniform4fv
+#undef glUniform3fv
+#undef glUniformMatrix4fv
+#undef glUniformMatrix3fv
+#undef glUniform1i
+#undef glUniform2i
+#undef glUniform3i
+#undef glUniform4i
+#undef glUniform3ui
+#undef glUniform4ui
+#undef glUniform4f
+#undef glUniform4uiv
+#define glLinkProgram nw_uc_link
+#define glUseProgram nw_uc_use
+#define glUniform4fv nw_uc_4fv
+#define glUniform3fv nw_uc_3fv
+#define glUniformMatrix4fv nw_uc_m4
+#define glUniformMatrix3fv nw_uc_m3
+#define glUniform1i nw_uc_1i
+#define glUniform2i nw_uc_2i
+#define glUniform3i nw_uc_3i
+#define glUniform4i nw_uc_4i
+#define glUniform3ui nw_uc_3ui
+#define glUniform4ui nw_uc_4ui
+#define glUniform4f nw_uc_4f
+#define glUniform4uiv nw_uc_4uiv
+#endif
+
 /* Row-major PS2 matrices uploaded as they are: GL reads them transposed, which makes u_lv * v the VU's v x LV. */
 static const char nw_vu_vs[] =
     "#if PROGRAM == SKIN || PROGRAM == SKINXUV || PROGRAM == SKNGLASS || PROGRAM == SKNGEM\n"
@@ -556,6 +704,9 @@ static NwTexFilter nw_vu_filter_mode;
 #define nw_vu_hw_bind(program, tex, s) ((void)0)
 #else
 static void nw_vu_hw_bind(NwVuProgram program, const NwVuTexture *tex, const NwMtlState *s);
+/* Unit 9's texture and each hw texture's parameters as last set (most draws repeat them). */
+static GLuint nw_hw_bound;
+static uint32_t nw_hw_state[8192];
 static GLuint nw_vu_hw_make(const NwTex *t);
 #endif
 
@@ -964,6 +1115,10 @@ static GLuint nw_vu_hw_make(const NwTex *t)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, n > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glActiveTexture(GL_TEXTURE0);
+    nw_hw_bound = name;
+    if (name < SDL_arraysize(nw_hw_state)) {
+        nw_hw_state[name] = 0;
+    }
     return name;
 }
 
@@ -980,13 +1135,25 @@ static void nw_vu_hw_bind(NwVuProgram program, const NwVuTexture *tex, const NwM
                                     GL_LINEAR_MIPMAP_NEAREST, GL_LINEAR_MIPMAP_LINEAR };
     GLenum min = bilinear ? GL_LINEAR_MIPMAP_LINEAR : mins[SDL_min(s->mmin, 5u)];
     GLenum mag = bilinear || s->mmag == 1 ? GL_LINEAR : GL_NEAREST;
-    glActiveTexture(GL_TEXTURE0 + 9);
-    glBindTexture(GL_TEXTURE_2D, tex->hw);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (GLint)min);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (GLint)mag);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, s->wms == 1 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, s->wmt == 1 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-    glActiveTexture(GL_TEXTURE0);
+    uint32_t want = 1u | (uint32_t)(min - GL_NEAREST) << 1 | (uint32_t)(mag - GL_NEAREST) << 12 |
+                    (uint32_t)(s->wms == 1) << 14 | (uint32_t)(s->wmt == 1) << 15;
+    if (nw_hw_bound != tex->hw) {
+        glActiveTexture(GL_TEXTURE0 + 9);
+        glBindTexture(GL_TEXTURE_2D, tex->hw);
+        glActiveTexture(GL_TEXTURE0);
+        nw_hw_bound = tex->hw;
+    }
+    if (tex->hw >= SDL_arraysize(nw_hw_state) || nw_hw_state[tex->hw] != want) {
+        glActiveTexture(GL_TEXTURE0 + 9);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (GLint)min);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (GLint)mag);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, s->wms == 1 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, s->wmt == 1 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        glActiveTexture(GL_TEXTURE0);
+        if (tex->hw < SDL_arraysize(nw_hw_state)) {
+            nw_hw_state[tex->hw] = want;
+        }
+    }
 }
 #endif
 
@@ -1028,6 +1195,11 @@ void nw_vu_texture(NwVuTexture *tex, const NwTex *t)
 void nw_vu_texture_free(NwVuTexture *tex)
 {
     const GLuint names[4] = { tex->index, tex->clut, tex->rgba == tex->index ? 0 : tex->rgba, tex->hw };
+#ifdef NW_SWITCH
+    if (tex->hw && tex->hw == nw_hw_bound) {
+        nw_hw_bound = 0; /* deleting it unbinds it */
+    }
+#endif
     glDeleteTextures(4, names);
     tex->index = tex->clut = tex->rgba = tex->hw = 0;
 }
