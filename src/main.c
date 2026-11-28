@@ -1422,6 +1422,9 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
                         perf_frames / s, (double)(game - perf_game0) / s, (double)(edges - perf_edges0) / s,
                         perf_frames ? perf_frame_ns / 1e6 / perf_frames : 0.0,
                         perf_frames ? perf_swap_ns / 1e6 / perf_frames : 0.0);
+            char be[512];
+            nw_backend_perf(be, sizeof(be));
+            nw_log_info(NW_LOG_APP, "perf: %s", be);
             perf_t0 = perf_c;
             perf_frame_ns = perf_swap_ns = 0;
             perf_frames = 0;
