@@ -416,6 +416,19 @@ bool nw_debug_event(const SDL_Event *e)
         }
         return true;
     }
+#ifdef NW_SWITCH
+    /* No F1 on the Switch: both sticks pressed together open and close the menu. */
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+        (e->gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK || e->gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+        SDL_Gamepad *pad = SDL_GetGamepadFromID(e->gbutton.which);
+        SDL_GamepadButton other = e->gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? SDL_GAMEPAD_BUTTON_RIGHT_STICK
+                                                                                     : SDL_GAMEPAD_BUTTON_LEFT_STICK;
+        if (pad && SDL_GetGamepadButton(pad, other)) {
+            nw_debug_set_shown(!nw_debug.shown);
+            return true;
+        }
+    }
+#endif
     for (uint32_t i = 0; e->type == SDL_EVENT_KEY_DOWN && i < nw_debug.nitems; i++) {
         NwDebugItem *item = &nw_debug.items[i];
         if (item->kind == NW_DEBUG_ACTION && item->key && item->key == e->key.scancode) {
