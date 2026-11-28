@@ -171,6 +171,12 @@ else()
   nw_embed(crashwoc-nuworld nw_icon_png ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/nuworld-icon-256.png)
 endif()
 
+if(NW_SWITCH)
+  # No signals or backtraces on the Switch.
+  get_target_property(nw_exe_src crashwoc-nuworld SOURCES)
+  list(REMOVE_ITEM nw_exe_src src/platform/crash.c)
+  set_property(TARGET crashwoc-nuworld PROPERTY SOURCES ${nw_exe_src} src/platform/switch/crash_switch.c)
+endif()
 target_include_directories(crashwoc-nuworld PRIVATE src)
 target_compile_options(crashwoc-nuworld PRIVATE -Wall -Wextra $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 target_link_libraries(crashwoc-nuworld PRIVATE nuworld_frontend nuworld_gfx nuworld_imgui nuworld_port nuworld_fonts
