@@ -310,7 +310,6 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
                          : priority >= SDL_LOG_PRIORITY_WARN   ? "WARNING: "
                                                                : "";
     (void)user;
-    NW_TRACE("log>", message);
     char *redacted = nw_log_redact(message, NULL);
     if (redacted) {
         message = redacted;
@@ -449,10 +448,6 @@ static void nw_log_drain_stdio(void)
 
 void nw_log_init(int argc, char **argv)
 {
-#ifdef __SWITCH__
-    remove("sdmc:/switch/NuWorld/trace.txt");
-    NW_TRACE("init", NULL);
-#endif
     nw_log.argc = argc;
     nw_log.argv = argv;
     nw_log.main = SDL_GetCurrentThreadID();

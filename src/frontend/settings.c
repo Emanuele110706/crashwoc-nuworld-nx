@@ -431,7 +431,11 @@ void nw_settings_defaults(NwSettings *s)
     s->msaa = 0;
     s->filter = NW_FILTER_RETAIL;
     s->gems = true;
+#ifdef NW_SWITCH
+    s->draw_distance = 100; /* the PS2's: 400 % costs the Switch too much */
+#else
     s->draw_distance = 400;
+#endif
     s->fog = 40;
     s->blur = false;
     s->haze = false;
