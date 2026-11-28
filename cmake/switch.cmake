@@ -40,3 +40,6 @@ foreach(lang C CXX)
   set(CMAKE_${lang}_LINK_LIBRARY_USING_WHOLE_ARCHIVE "LINKER:--whole-archive" "<LINK_ITEM>" "LINKER:--no-whole-archive")
   set(CMAKE_${lang}_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED TRUE)
 endforeach()
+
+# No libdl on the Switch (Dear ImGui links ${CMAKE_DL_LIBS}).
+set(CMAKE_DL_LIBS "")
