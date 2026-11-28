@@ -1008,6 +1008,7 @@ static void nw_be_tris(const NwPacket *p, const NwCmd *c)
     if (c->clut && c->clut->gl.clut && m.tex && m.tex->clut) {
         clut = *m.tex;
         clut.clut = c->clut->gl.clut;
+        clut.hw = 0; /* another palette than the one baked into it */
         m.tex = &clut;
     }
     NwMtlPass pass[2];

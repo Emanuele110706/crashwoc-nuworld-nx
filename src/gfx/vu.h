@@ -71,6 +71,7 @@ typedef struct NwVuTexture {
     bool surface;
     bool filtered;
     unsigned int rgba; /* particle-only RGBA8UI cache: GS bytes with the palette already applied */
+    unsigned int hw;   /* Switch: RGBA8 normalized, palette applied, its mip levels: the GPU filters it */
     uint8_t alpha_min, alpha_max; /* conservative bounds across the particle texture's mip levels */
     bool power_of_two;
 } NwVuTexture;

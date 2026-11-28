@@ -432,7 +432,7 @@ void nw_settings_defaults(NwSettings *s)
      * texel and palette reads a pixel), 60 fps where the PC defaults give 2. */
     s->scale = 1;
     s->msaa = 0;
-    s->filter = NW_FILTER_NEAREST;
+    s->filter = NW_FILTER_RETAIL; /* on the Switch the GPU filters it (src/gfx/vu.c); nearest: the hand-made path */
 #else
     s->scale = 0;
     s->msaa = 0;
