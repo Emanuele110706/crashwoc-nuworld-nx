@@ -15,6 +15,14 @@ static bool nw_paths_sep(char c)
 
 char *nw_paths_data_root(const char *base_dir, const char *pref_dir)
 {
+#ifdef __SWITCH__
+    /* One fixed place on the SD card: settings, saves, the log and the import folder for the disc image. */
+    (void)base_dir;
+    if (!pref_dir) {
+        SDL_CreateDirectory("sdmc:/switch/NuWorld");
+        return SDL_strdup("sdmc:/switch/NuWorld/");
+    }
+#endif
     char *portable = NULL;
     if (base_dir && SDL_asprintf(&portable, "%s" NW_PATHS_PORTABLE, base_dir) >= 0) {
         bool found = SDL_GetPathInfo(portable, NULL);
