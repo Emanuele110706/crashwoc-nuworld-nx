@@ -558,6 +558,9 @@ void DrawMenu(struct cursor_s *cursor, s32 paused)
             }
         }
         Text3D(id, -0.95f, 0.9f, 1.0f, 0.3f, 0.3f, 0.3f, 2, 2);
+#ifdef NW_SWITCH
+        Text3D("SWITCH PORT BY ULUP STUDIO", -0.95f, 0.82f, 1.0f, 0.3f, 0.3f, 0.3f, 2, 2);
+#endif
     }
     nw_menu_autosave_notice();
 }
