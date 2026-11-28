@@ -1,0 +1,75 @@
+name: Switch bug report
+description: Something wrong in the Nintendo Switch port (crash, freeze, slowdown, graphics, controls, saves)
+title: "[Switch] "
+labels: ["switch", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! This tracker is only for the **Switch port**. If the same problem happens on PC, report it to [NuWorld](https://github.com/denzi-gh/crashwoc-nuworld/issues/new/choose) instead.
+        Slowdowns are often the clocks: check the [Overclock](https://github.com/Emanuele110706/crashwoc-nuworld-nx/blob/main/docs/switch.md#overclock) section first, and if you use a forwarder, that sys-clk has a profile for it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Where and how
+      description: The level, and the steps to make it happen again if you know them.
+      placeholder: "Arctic Antics, right after the first checkpoint..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: The release you downloaded (top left of the title screen shows the build).
+      placeholder: "Switch Port 1.0 / NUWORLD V0.10.1 BETA 2219C4C"
+    validations:
+      required: true
+  - type: dropdown
+    id: launch
+    attributes:
+      label: How do you start it
+      options:
+        - Homebrew Menu from a game, holding R
+        - Forwarder on the HOME menu
+        - Homebrew Menu from the album
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: clocks
+    attributes:
+      label: CPU / GPU clocks while playing
+      description: As shown by sys-clk (or "stock" if you don't overclock).
+      placeholder: "1785 / 921 MHz"
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Console and system
+      placeholder: "Switch 1 (Erista), Atmosphère 1.x, firmware 20.x"
+  - type: dropdown
+    id: disc
+    attributes:
+      label: Your disc
+      options:
+        - PAL v2.01 Platinum
+        - PAL v1.03
+        - USA v1.00
+        - USA v1.01 Greatest Hits
+        - Not sure
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach `sdmc:/switch/NuWorld/nuworld.log` (and `nuworld.previous.log` if the game closed or crashed) by dragging the files here.
+  - type: markdown
+    attributes:
+      value: Please don't share or ask for game files or disc images here.
