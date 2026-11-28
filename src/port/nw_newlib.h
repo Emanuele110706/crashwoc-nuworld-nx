@@ -49,6 +49,17 @@ void nw_srand(unsigned int seed);
 #define __kernel_sin nw___kernel_sin
 #define __kernel_tan nw___kernel_tan
 
+/* The Switch's own C library is newlib too (devkitA64): the EE newlib's reent pointer, errno and reent struct get
+ * other names there, or they would replace the host's. src/port/stub.h takes the struct's name back. */
+#ifdef __SWITCH__
+int *nw_ee_errno(void);
+#define _impure_ptr nw_ee_impure_ptr
+#define __errno nw_ee_errno
+#ifdef NW_NEWLIB_UNIT
+#define _reent nw_ee_reent
+#endif
+#endif
+
 /* Only newlib units: elsewhere these are host math.h macros, and MinGW's math.h defines matherr as _matherr. */
 #ifdef NW_NEWLIB_UNIT
 #define matherr nw_matherr

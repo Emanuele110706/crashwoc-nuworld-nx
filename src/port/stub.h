@@ -4,6 +4,12 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#ifdef __SWITCH__
+/* After the unit: devkitA64's newlib keeps its own names (src/port/nw_newlib.h). */
+#undef _reent
+#undef _impure_ptr
+#undef __errno
+#endif
 #include <stdio.h>
 
 typedef struct NwStubSite {

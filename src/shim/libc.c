@@ -9,12 +9,22 @@ void nw_srand(unsigned int seed);
 
 /* newlib's reent block; the port owns it since retail's impure_data holds an SDK code pointer (_cleanup_r). */
 static _Alignas(16) unsigned char nw_reent[1024];
+#ifdef __SWITCH__
+/* Other names on the Switch, whose newlib has its own (src/port/nw_newlib.h). */
+void *nw_ee_impure_ptr[1] = { nw_reent };
+
+int *nw_ee_errno(void)
+{
+    return (int *)nw_ee_impure_ptr[0];
+}
+#else
 void *_impure_ptr[1] = { nw_reent };
 
 int *__errno(void)
 {
     return (int *)_impure_ptr[0];
 }
+#endif
 
 void nw_newlib_init(void)
 {

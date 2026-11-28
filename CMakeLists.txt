@@ -100,6 +100,8 @@ if(NW_SWITCH)
   get_target_property(nw_imgui_src nuworld_imgui SOURCES)
   list(REMOVE_ITEM nw_imgui_src ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
   set_property(TARGET nuworld_imgui PROPERTY SOURCES ${nw_imgui_src} src/platform/switch/imgui_gl.cpp)
+  target_include_directories(nuworld_imgui SYSTEM PUBLIC ${NW_DKP}/portlibs/switch/include)
+  target_link_directories(nuworld_imgui PUBLIC ${NW_DKP}/portlibs/switch/lib)
   target_link_libraries(nuworld_imgui PUBLIC glad)
 endif()
 
