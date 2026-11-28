@@ -23,7 +23,12 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-0084ff?style=flat-square" alt="license">
 </p>
 
-<!-- GAMEPLAY VIDEO: 
+## GAMEPLAY VIDEO: 
+
+
+
+https://github.com/user-attachments/assets/a095fb78-bda8-4c96-8c1d-0de903e98bb3
+
 
 ---
 
