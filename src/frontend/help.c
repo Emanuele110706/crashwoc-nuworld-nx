@@ -6,6 +6,7 @@
 #include "platform/buildid.h"
 #include "platform/log.h"
 #include "vfs/extract.h"
+#include "platform/sysinfo.h"
 
 #define NW_HELP_ISSUES "https://github.com/denzi-gh/crashwoc-nuworld/issues/new"
 
@@ -52,7 +53,7 @@ static void nw_help_info(void *unused)
                  "Display %s, window %dx%d%s\n"
                  "Disc %s\n"
                  "Data folder %s\n",
-                 nw_build_id, nw_build_decomp, SDL_GetPlatform(), SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM(),
+                 nw_build_id, nw_build_decomp, SDL_GetPlatform(), nw_sys_cores(), nw_sys_ram_mb(),
                  SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl), SDL_VERSIONNUM_MICRO(sdl),
                  nw_help_gl(GL_VERSION), nw_help_gl(GL_RENDERER), nw_help_gl(GL_VENDOR), display, w, h,
                  fullscreen ? " fullscreen" : "", disc ? disc->name : "not imported", folder ? folder : "?");

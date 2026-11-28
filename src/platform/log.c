@@ -22,6 +22,7 @@
 #include <windows.h>
 #else
 #include <pthread.h>
+#include "platform/sysinfo.h"
 #endif
 
 #ifdef _WIN32
@@ -314,10 +315,8 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
     if (redacted) {
         message = redacted;
     }
-    NW_TRACE("  redacted", NULL);
     char line[4096];
     uint64_t ms = nw_log_ms();
-    NW_TRACE("  ms", NULL);
     int n = SDL_snprintf(line, sizeof(line), "[%02llu:%02llu.%03llu] %-7s %-6s %s%s\n",
                          (unsigned long long)(ms / 60000), (unsigned long long)(ms / 1000 % 60),
                          (unsigned long long)(ms % 1000), nw_log_thread_name(), nw_log_category_name(category), prefix,
@@ -328,17 +327,13 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
         n = (int)sizeof(line) - 1;
         line[n - 1] = '\n';
     }
-    NW_TRACE("  formatted", NULL);
     nw_log_ring_add(line, (size_t)n);
-    NW_TRACE("  ring", NULL);
     if (priority >= nw_log_written(category)) {
         if (!nw_log.stdio) {
             fputs(line, stderr);
             fflush(stderr);
         }
-        NW_TRACE("  stderr", NULL);
         SDL_LockSpinlock(&nw_log.lock);
-        NW_TRACE("  locked", NULL);
         if (nw_log.file) {
             SDL_WriteIO(nw_log.file, line, (size_t)n);
             SDL_FlushIO(nw_log.file);
@@ -349,7 +344,6 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
 #endif
         }
         SDL_UnlockSpinlock(&nw_log.lock);
-        NW_TRACE("  written", NULL);
     }
     SDL_free(redacted);
 }
@@ -493,11 +487,8 @@ static void nw_log_header(const char *folder)
     }
     int sdl = SDL_GetVersion();
     nw_log_info(NW_LOG_APP, NW_APP_NAME " %s (decomp %s)", nw_build_id, nw_build_decomp);
-    NW_TRACE("hdr platform", SDL_GetPlatform());
-    NW_TRACE("hdr cores", SDL_GetNumLogicalCPUCores() > 0 ? "ok" : "0");
-    NW_TRACE("hdr ram", SDL_GetSystemRAM() > 0 ? "ok" : "0");
     nw_log_info(NW_LOG_APP, "started %s on %s, %d CPU threads, %d MB RAM, SDL %d.%d.%d", started, SDL_GetPlatform(),
-                SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM(), SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl),
+                nw_sys_cores(), nw_sys_ram_mb(), SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl),
                 SDL_VERSIONNUM_MICRO(sdl));
     nw_log_info(NW_LOG_APP, "command line: %s", args);
     if (folder) {
