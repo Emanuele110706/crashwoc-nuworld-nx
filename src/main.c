@@ -1319,12 +1319,6 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
     NwPacer pacer = { 0 };
     int fog_kept = -1;
     bool running = true;
-#ifdef NW_SWITCH
-    /* Switch bring-up: every 5 s, the frames drawn and the game's, and where the main thread's time goes. */
-    uint64_t perf_t0 = SDL_GetTicksNS(), perf_frame_ns = 0, perf_swap_ns = 0;
-    uint64_t perf_game0 = nw_game_swaps(), perf_edges0 = nw_game_edges();
-    unsigned perf_frames = 0;
-#endif
     while (running) {
         nw_pacer_wait(&pacer, nw_video_fps(&settings));
         SDL_Event event;
@@ -1401,37 +1395,9 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         }
         int width, height;
         nw_display_size(platform.window, &width, &height);
-#ifdef NW_SWITCH
-        uint64_t perf_a = SDL_GetTicksNS();
-#endif
         nw_backend_frame(width, height, settings.interpolation ? nw_game_edge_time() : -1.0);
         nw_debug_frame();
-#ifdef NW_SWITCH
-        uint64_t perf_b = SDL_GetTicksNS();
-#endif
         SDL_GL_SwapWindow(platform.window);
-#ifdef NW_SWITCH
-        uint64_t perf_c = SDL_GetTicksNS();
-        perf_frame_ns += perf_b - perf_a;
-        perf_swap_ns += perf_c - perf_b;
-        perf_frames++;
-        if (perf_c - perf_t0 >= 5 * SDL_NS_PER_SECOND) {
-            double s = (double)(perf_c - perf_t0) / SDL_NS_PER_SECOND;
-            uint64_t game = nw_game_swaps(), edges = nw_game_edges();
-            nw_log_info(NW_LOG_APP, "perf: %.1f fps drawn, game %.1f fps, vblanks %.1f/s, draw %.1f ms, swap %.1f ms",
-                        perf_frames / s, (double)(game - perf_game0) / s, (double)(edges - perf_edges0) / s,
-                        perf_frames ? perf_frame_ns / 1e6 / perf_frames : 0.0,
-                        perf_frames ? perf_swap_ns / 1e6 / perf_frames : 0.0);
-            char be[512];
-            nw_backend_perf(be, sizeof(be));
-            nw_log_info(NW_LOG_APP, "perf: %s", be);
-            perf_t0 = perf_c;
-            perf_frame_ns = perf_swap_ns = 0;
-            perf_frames = 0;
-            perf_game0 = game;
-            perf_edges0 = edges;
-        }
-#endif
     }
     nw_discord_stop();
     if (unsaved) {

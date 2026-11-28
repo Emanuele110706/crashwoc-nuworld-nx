@@ -5,6 +5,7 @@
 #include "platform/log.h"
 #include "save/ps2card.h"
 #include "save/saveio.h"
+#include "platform/rename.h"
 
 #define NW_SAVE_PS2_SIZE (NW_SAVE_PS2_GAMES * NW_SAVE_GAME_SIZE) /* a PS2 save's file */
 #define NW_SAVE_PS2_ICON "crash.ico"
@@ -830,7 +831,7 @@ static bool nw_save_card_write(const char *card, const uint8_t *image, size_t si
     } else if (ok && !SDL_CopyFile(card, bak)) {
         ok = false;
         nw_save_blame(bak);
-    } else if (ok && !SDL_RenamePath(tmp, card)) {
+    } else if (ok && !nw_rename_over(tmp, card)) {
         char why[512];
         SDL_strlcpy(why, SDL_GetError(), sizeof(why));
         ok = SDL_SetError("%s: %s (is PCSX2 using the card? close it first)", card, why);

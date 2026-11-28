@@ -25,10 +25,6 @@ int nw_backend_scale(void);
 int nw_backend_msaa(void);
 /* now >= 0 (clock edges) blends the newest packet from the one before; NULL before the first packet. */
 const NwPacket *nw_backend_frame(int width, int height, double now);
-#ifdef NW_SWITCH
-/* Per phase, ms per frame and calls per frame since the last call (main.c's perf line). */
-void nw_backend_perf(char *out, size_t size);
-#endif
 /* The back buffer at the scale, without the overlay; false with SDL's error. */
 bool nw_backend_save(const char *path);
 

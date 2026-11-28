@@ -43,6 +43,10 @@ need your own copy of the game.
 > This is the **movement beta**. The whole game runs from start to end, but the Beta aims to find the right controls for the future release.
 > Pull requests are open to collaborators only for now.
 
+> [!TIP]
+> **Nintendo Switch:** this fork adds an unofficial homebrew port, see [docs/switch.md](docs/switch.md). NuWorld is
+> made by denzi and its contributors: support the original project.
+
 ## Features
 
 - N. Hanced Movement for Crash, Coco and every vehicle, tunable in the game, or the original movement; profiles to

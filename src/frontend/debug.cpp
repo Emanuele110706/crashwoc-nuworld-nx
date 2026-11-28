@@ -12,7 +12,6 @@ extern "C" {
 #ifdef NW_SWITCH
 extern "C" {
 #include "platform/input.h"
-#include "platform/log.h"
 }
 #endif
 }
@@ -525,9 +524,6 @@ static void nw_debug_pad(bool opened)
     dt = SDL_min(dt, 0.1f);
     io.MouseDrawCursor = true;
     if (opened) {
-        nw_log_info(NW_LOG_INPUT, "debug menu: gamepad %s, display %.0fx%.0f, app focus %s",
-                    pad ? SDL_GetGamepadName(pad) : "none", io.DisplaySize.x, io.DisplaySize.y,
-                    io.AppFocusLost ? "lost" : "kept");
         mx = io.DisplaySize.x > 0.0f ? io.DisplaySize.x * 0.1f : 120.0f;
         my = 12.0f;
         last = 0;

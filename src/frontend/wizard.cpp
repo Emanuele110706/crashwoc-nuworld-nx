@@ -202,6 +202,24 @@ static void nw_wizard_wrapped(const ImVec4 &color, const char *text)
     ImGui::PopStyleColor();
 }
 
+#ifdef NW_SWITCH
+/* The Switch build's notes: clocks, the debug menu's buttons and who ported it. */
+static void nw_wizard_switch_notes(void)
+{
+    nw_wizard_heading("Nintendo Switch");
+    ImGui::Bullet();
+    ImGui::TextWrapped("Overclock recommended: set the CPU to 1785 MHz and the GPU to 921 MHz with sys-clk (or a "
+                       "similar tool) for a steady 60 fps. At stock clocks the busiest levels can slow down.");
+    ImGui::Bullet();
+    ImGui::TextWrapped("L3 + R3 open and close the debug menu (settings, level select, N. Hanced Movement). In the "
+                       "menu: left stick moves the cursor, A clicks, right stick scrolls, B closes it.");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::TextWrapped("Unofficial Switch port by UluP Studio (ulupstudio.com). NuWorld is made by denzi and its "
+                       "contributors: support them at github.com/denzi-gh/crashwoc-nuworld.");
+    ImGui::PopStyleColor();
+}
+#endif
+
 static void nw_wizard_align_right(const char *const *labels, int count)
 {
     const ImGuiStyle &style = ImGui::GetStyle();
@@ -240,6 +258,7 @@ static NwWizardResult nw_wizard_pick(NwWizard *w)
         nw_wizard_wrapped(nw_wizard_warn, w->notice);
     }
 
+#ifndef NW_SWITCH
     nw_wizard_heading("Disc image");
     ImGui::BeginDisabled(!w->dialog_event);
     if (ImGui::Button("Choose file...")) {
@@ -253,12 +272,20 @@ static NwWizardResult nw_wizard_pick(NwWizard *w)
 
     nw_wizard_heading("Import folder");
     ImGui::TextWrapped("Or copy it into this folder and pick it below (Steam Deck: use Desktop Mode).");
+#else
+    (void)nw_wizard_picked; /* no file dialog or file manager on the Switch */
+    (void)nw_wizard_open_folder;
+    nw_wizard_heading("Import folder");
+    ImGui::TextWrapped("Copy the disc image into this folder on the SD card, then pick it below.");
+#endif
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     ImGui::TextWrapped("%s", w->import_dir);
     ImGui::PopStyleColor();
+#ifndef NW_SWITCH
     if (ImGui::Button("Open folder")) {
         nw_wizard_open_folder(w->import_dir);
     }
+#endif
 
     const ImGuiTableFlags table = ImGuiTableFlags_BordersOuter | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX;
     if (ImGui::BeginTable("images", 2, table)) {
@@ -288,6 +315,9 @@ static NwWizardResult nw_wizard_pick(NwWizard *w)
         }
         ImGui::EndTable();
     }
+#ifdef NW_SWITCH
+    nw_wizard_switch_notes();
+#endif
 
     ImGui::Spacing();
     ImGui::Separator();
@@ -395,7 +425,11 @@ static NwWizardResult nw_wizard_welcome(NwWizard *w)
 
     nw_wizard_heading("Debug menu");
     ImGui::Bullet();
+#ifdef NW_SWITCH
+    ImGui::TextWrapped("Press L3 + R3 at any time to open the debug menu. Under Settings and Gameplay you also find video, "
+#else
     ImGui::TextWrapped("Press F1 at any time to open the debug menu. Under Settings and Gameplay you also find video, "
+#endif
                        "audio, controls and camera, so you can set NuWorld up the way you like.");
     ImGui::Bullet();
     ImGui::TextWrapped("The debug menu is only for the beta. The first release will have native menus.");

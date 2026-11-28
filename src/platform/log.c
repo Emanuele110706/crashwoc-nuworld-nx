@@ -15,6 +15,8 @@
 #include "platform/buildid.h"
 #include "platform/crash.h"
 #include "platform/paths.h"
+#include "platform/rename.h"
+#include "platform/sysinfo.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -22,7 +24,6 @@
 #include <windows.h>
 #else
 #include <pthread.h>
-#include "platform/sysinfo.h"
 #endif
 
 #ifdef _WIN32
@@ -92,22 +93,6 @@ static bool nw_log_home_at(const char *text, const char *home, size_t n)
     }
     return !nw_log_name_char(text[n]);
 }
-
-#ifdef __SWITCH__
-/* Switch bring-up: every step appended to sdmc:/switch/NuWorld/trace.txt, opened and closed each time so a hang
- * keeps what came before it. */
-void nw_switch_trace(const char *what, const char *detail)
-{
-    FILE *f = fopen("sdmc:/switch/NuWorld/trace.txt", "a");
-    if (f) {
-        fprintf(f, "%s %s\n", what, detail ? detail : "");
-        fclose(f);
-    }
-}
-#define NW_TRACE(what, detail) nw_switch_trace((what), (detail))
-#else
-#define NW_TRACE(what, detail) ((void)0)
-#endif
 
 char *nw_log_redact(const char *text, const char *home)
 {
@@ -520,7 +505,7 @@ bool nw_log_open(const char *root)
     bool ok = SDL_asprintf(&path, "%s" NW_PATHS_LOG, root) >= 0 &&
               SDL_asprintf(&previous, "%s" NW_PATHS_LOG_PREVIOUS, root) >= 0;
     if (ok && SDL_GetPathInfo(path, NULL)) {
-        SDL_RenamePath(path, previous);
+        nw_rename_over(path, previous);
     }
     SDL_IOStream *file = ok ? SDL_IOFromFile(path, "w") : NULL;
     SDL_free(previous);
