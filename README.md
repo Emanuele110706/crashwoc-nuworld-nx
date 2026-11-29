@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/tag/switch-v1.0"><b>Download</b></a> ·
+  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/tag/latest"><b>Download</b></a> ·
   <a href="docs/switch.md">Install guide</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#credits">Credits</a> ·
@@ -48,7 +48,7 @@ NuWorld, which runs the game's own code rebuilt from the
 ## Download and install
 
 Get `NuWorld-Switch.zip` from the [latest release](https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/latest),
-extract it to the root of your SD card, and follow the [install guide](docs/switch.md) (it also covers the forwarder, the overclock and the controls)..
+extract it to the root of your SD card, and follow the [install guide](docs/switch.md) (it also covers the forwarder, the overclock and the controls).
 
 ## Supported discs
 
