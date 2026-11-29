@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/tag/latest"><b>Download</b></a> ·
+  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/latest"><b>Download</b></a> ·
   <a href="docs/switch.md">Install guide</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#credits">Credits</a> ·
