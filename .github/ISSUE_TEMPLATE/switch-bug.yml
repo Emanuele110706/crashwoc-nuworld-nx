@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for reporting! This tracker is only for the **Switch port**. If the same problem happens on PC, report it to [NuWorld](https://github.com/denzi-gh/crashwoc-nuworld/issues/new/choose) instead.
-        Slowdowns are often the clocks: check the [Overclock](https://github.com/Emanuele110706/crashwoc-nuworld-nx/blob/main/docs/switch.md#overclock) section first, and if you use a forwarder, that sys-clk has a profile for it.
+        Slowdowns are often the clocks: check the [Overclock](https://github.com/UluP-Labs/crashwoc-nuworld-nx/blob/main/docs/switch.md#overclock) section first, and if you use a forwarder, that sys-clk has a profile for it.
   - type: textarea
     id: what
     attributes:

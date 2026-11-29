@@ -11,4 +11,4 @@ The whole game runs from start to end on a Switch 1 with homebrew (Atmosphère),
 
 Recommended: CPU 1785 MHz and GPU 921 MHz with sys-clk. **L3 + R3** open the debug menu.
 
-Full guide: [docs/switch.md](https://github.com/Emanuele110706/crashwoc-nuworld-nx/blob/main/docs/switch.md). Switch port by Manu ([UluP Studio](https://ulupstudio.com)) together with Claude (Anthropic's AI). GPL-3.0. Not affiliated with Nintendo, Activision or Sony.
+Full guide: [docs/switch.md](https://github.com/UluP-Labs/crashwoc-nuworld-nx/blob/main/docs/switch.md). Switch port by Manu ([UluP Studio](https://ulupstudio.com)) together with Claude (Anthropic's AI). GPL-3.0. Not affiliated with Nintendo, Activision or Sony.

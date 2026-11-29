@@ -10,15 +10,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/UluP-Labs/crashwoc-nuworld-nx/releases/latest"><b>Download</b></a> ·
   <a href="docs/switch.md">Install guide</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#credits">Credits</a> ·
-  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/issues/new/choose">Report a bug</a>
+  <a href="https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues/new/choose">Report a bug</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases"><img src="https://img.shields.io/github/v/release/Emanuele110706/crashwoc-nuworld-nx?style=flat-square&label=release" alt="release"></a>
+  <a href="https://github.com/UluP-Labs/crashwoc-nuworld-nx/releases"><img src="https://img.shields.io/github/v/release/UluP-Labs/crashwoc-nuworld-nx?style=flat-square&label=release" alt="release"></a>
   <img src="https://img.shields.io/badge/platform-Nintendo%20Switch-e60012?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/license-GPL--3.0-0084ff?style=flat-square" alt="license">
 </p>
@@ -47,7 +47,7 @@ NuWorld, which runs the game's own code rebuilt from the
 
 ## Download and install
 
-Get `NuWorld-Switch.zip` from the [latest release](https://github.com/Emanuele110706/crashwoc-nuworld-nx/releases/latest),
+Get `NuWorld-Switch.zip` from the [latest release](https://github.com/UluP-Labs/crashwoc-nuworld-nx/releases/latest),
 extract it to the root of your SD card, and follow the [install guide](docs/switch.md) (it also covers the forwarder, the overclock and the controls).
 
 ## Supported discs
@@ -65,7 +65,7 @@ extract it to the root of your SD card, and follow the [install guide](docs/swit
 them this port would not exist. If you enjoy it, support them: star the
 [NuWorld repository](https://github.com/denzi-gh/crashwoc-nuworld) and join their
 [Discord](https://discord.gg/kmCPpW4KvJ). Problems with the PC version go to them.
-Problems with the Switch version go to [this repository's issues](https://github.com/Emanuele110706/crashwoc-nuworld-nx/issues).
+Problems with the Switch version go to [this repository's issues](https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues).
 
 **Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)), built together with
 Claude (Anthropic's AI) and tested on a real Switch.
