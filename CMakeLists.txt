@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(crashwoc-nuworld VERSION 0.10.1 LANGUAGES C CXX)
+project(crashwoc-nuworld VERSION 0.11.0 LANGUAGES C CXX)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
   include(cmake/switch.cmake)
@@ -209,6 +209,8 @@ add_library(nuworld_port STATIC
   src/platform/update.c
   src/port/stub.c
   src/port/funcmap.c
+  src/port/subtitle_catalog.c
+  src/port/text3d.c
   ${nw_buildid})
 add_dependencies(nuworld_port nuworld_buildid)
 target_include_directories(nuworld_port PUBLIC src)

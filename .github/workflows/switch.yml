@@ -86,11 +86,21 @@ jobs:
       - name: Errors
         if: failure()
         run: grep -E "error|undefined reference|FAILED" build.log | sort -u | head -300 || true
+      # NuWorld downloads its level previews on PC; the Switch has no network code, so they ship in the zip.
+      - name: Package
+        if: success()
+        run: |
+          mkdir -p pkg/switch/NuWorld/previews
+          cp build/switch/NuWorld.nro pkg/switch/NuWorld/
+          cp assets/previews/*.png pkg/switch/NuWorld/previews/
+          (cd pkg && python3 -m zipfile -c ../build/switch/NuWorld-Switch.zip switch)
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: NuWorld-switch
-          path: build/switch/NuWorld.nro
+          path: |
+            build/switch/NuWorld.nro
+            build/switch/NuWorld-Switch.zip
 
   # A tag like switch-v1.0 publishes the .nro as a GitHub release.
   release:
@@ -110,6 +120,6 @@ jobs:
           TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           TAG="${TAG_INPUT:-$GITHUB_REF_NAME}"
-          gh release create "$TAG" NuWorld.nro --target "$GITHUB_SHA" \
-            --title "NuWorld Switch Port ${TAG#switch-v} (based on NuWorld 0.10.1 Beta)" \
+          gh release create "$TAG" NuWorld-Switch.zip NuWorld.nro --target "$GITHUB_SHA" \
+            --title "NuWorld Switch Port ${TAG#switch-v} (based on NuWorld 0.11.0)" \
             --notes-file .github/switch-release.md

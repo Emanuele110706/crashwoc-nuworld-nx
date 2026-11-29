@@ -27,7 +27,9 @@ need your own copy of the game (see the [supported discs](../README.md)).
 
 ## Install
 
-1. Copy `NuWorld.nro` to `sdmc:/switch/NuWorld/NuWorld.nro`.
+1. Extract `NuWorld-Switch.zip` to the root of your SD card. It puts `NuWorld.nro` in `sdmc:/switch/NuWorld/` and the level previews in `sdmc:/switch/NuWorld/previews/`
+   (NuWorld downloads them on PC; the Switch port has no network code). The previews are optional: without them the game shows the original pictures.
+   Copying only `NuWorld.nro` also works.
 2. Copy your disc image to `sdmc:/switch/NuWorld/import/` (create the folder).
 3. Open the Homebrew Menu **from a game, holding R** (application mode), or use a [forwarder](#forwarder-optional). The album applet does not have enough
    memory.
