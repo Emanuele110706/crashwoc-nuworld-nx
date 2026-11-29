@@ -11,7 +11,7 @@ need your own copy of the game (see the [supported discs](../README.md)).
 **NuWorld is the work of denzi and its contributors. If you enjoy it, support them:** star
 [the original repository](https://github.com/denzi-gh/crashwoc-nuworld) and join their
 [Discord](https://discord.gg/kmCPpW4KvJ). Please report Switch problems
-[here](https://github.com/Emanuele110706/crashwoc-nuworld-nx/issues), not on their tracker.
+[here](https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues), not on their tracker.
 
 ## Status
 
