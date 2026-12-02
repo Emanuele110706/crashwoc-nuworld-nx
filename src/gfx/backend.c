@@ -87,6 +87,7 @@ static struct {
     bool busy[NW_BE_PERF_QUERIES];
     unsigned next, frame;
     uint64_t runs, draws, gpu_ns, gpu_samples;
+    uint64_t frames, interp_ns, upload_ns, commands_ns, total_ns;
 } nw_be_perf;
 
 void nw_backend_perf_enable(bool on)
@@ -99,7 +100,14 @@ void nw_backend_perf_take(NwBackendPerf *out)
     out->runs = nw_be_perf.runs;
     out->draws = nw_be_perf.draws;
     out->gpu_ms = nw_be_perf.gpu_samples ? (double)nw_be_perf.gpu_ns / 1e6 / (double)nw_be_perf.gpu_samples : -1.0;
+    double f = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
+    out->interp_ms = (double)nw_be_perf.interp_ns / f;
+    out->upload_ms = (double)nw_be_perf.upload_ns / f;
+    out->commands_ms = (double)nw_be_perf.commands_ns / f;
+    uint64_t parts = nw_be_perf.interp_ns + nw_be_perf.upload_ns + nw_be_perf.commands_ns;
+    out->other_ms = nw_be_perf.total_ns > parts ? (double)(nw_be_perf.total_ns - parts) / f : 0.0;
     nw_be_perf.runs = nw_be_perf.draws = nw_be_perf.gpu_ns = nw_be_perf.gpu_samples = 0;
+    nw_be_perf.frames = nw_be_perf.interp_ns = nw_be_perf.upload_ns = nw_be_perf.commands_ns = nw_be_perf.total_ns = 0;
 }
 
 /* Collects the queries that are ready; begins one on every NW_BE_PERF_EVERY-th frame. True: end it after the frame. */
@@ -1685,6 +1693,7 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
 {
 #ifdef NW_SWITCH
     bool timed = nw_be_perf_begin();
+    uint64_t pt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0, pt1 = pt0;
 #endif
     const NwPacket *prev;
     const NwPacket *p = nw_packet_take_pair(&prev);
@@ -1694,12 +1703,24 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
         t = nw_interp_t(prev, p, now);
         run = nw_interp_blend(prev, p, t);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        pt1 = SDL_GetTicksNS();
+        nw_be_perf.interp_ns += pt1 - pt0;
+    }
+#endif
     uint32_t njobs = nw_gpu_take(p ? p->seq : 0, &nw_be.jobs, &nw_be.jobcap);
     for (uint32_t i = 0; i < njobs; i++) {
         NwGpuOp op = nw_be.jobs[i].op;
         nw_crash_phase(op <= NW_GPU_FREE_HOST ? nw_be_job_names[op] : "job", i, njobs);
         nw_be_job(&nw_be.jobs[i]);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        uint64_t now_ns = SDL_GetTicksNS();
+        nw_be_perf.upload_ns += now_ns - pt1;
+    }
+#endif
     /* The back buffer at the size of the packet's first back-buffer target, 640 x 512 before one. */
     int bw = nw_be.shown_w ? nw_be.shown_w : 640, bh = nw_be.shown_h ? nw_be.shown_h : 512;
     for (uint32_t i = 0; p && i < p->ncmds; i++) {
@@ -1729,7 +1750,15 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     glDepthMask(GL_TRUE);
     NwBeSurf *back = nw_be_surf(NW_SURF_BACK, tw, th);
     if (back && p && (p->seq != nw_be.drawn || t != nw_be.drawn_t)) {
+#ifdef NW_SWITCH
+        uint64_t rt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
         nw_be_run(run, back);
+        if (nw_be_perf.on) {
+            nw_be_perf.commands_ns += SDL_GetTicksNS() - rt0;
+        }
+#else
+        nw_be_run(run, back);
+#endif
         nw_be.drawn_t = t;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_TRUE);
@@ -1753,6 +1782,10 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
 #ifdef NW_SWITCH
     if (timed) {
         nw_be_perf_end();
+    }
+    if (nw_be_perf.on) {
+        nw_be_perf.frames++;
+        nw_be_perf.total_ns += SDL_GetTicksNS() - pt0;
     }
 #endif
     nw_crash_phase("between frames", 0, 0);

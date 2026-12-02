@@ -31,6 +31,9 @@ typedef struct NwBackendPerf {
     uint64_t runs;   /* packets drawn */
     uint64_t draws;  /* draw commands in them */
     double gpu_ms;   /* the GPU's time for one frame (sampled), < 0 before a sample */
+    /* The CPU's time a frame in nw_backend_frame's phases: blending two packets (interpolation), the game's uploads
+     * (meshes, textures), handing the commands to the driver, and the rest (showing the picture). */
+    double interp_ms, upload_ms, commands_ms, other_ms;
 } NwBackendPerf;
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);
