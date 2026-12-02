@@ -94,6 +94,12 @@ jobs:
           cp build/switch/NuWorld.nro pkg/switch/NuWorld/
           cp assets/previews/*.png pkg/switch/NuWorld/previews/
           (cd pkg && python3 -m zipfile -c ../build/switch/NuWorld-Switch.zip switch)
+      # For testing builds: this artifact's zip holds switch/NuWorld/ (nro + previews), to extract at the SD root.
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: NuWorld-SD-card
+          path: pkg/
       - uses: actions/upload-artifact@v4
         if: success()
         with:
