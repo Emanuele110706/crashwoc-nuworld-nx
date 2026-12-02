@@ -1,7 +1,7 @@
 # NuWorld on Nintendo Switch (unofficial)
 
 <p align="center">
-  <img src="../assets/switch/ulupstudio.png" width="120" alt="UluP Studio">
+  <img src="../assets/switch/ulupstudio.png" width="120" alt="UluP Labs">
 </p>
 
 An unofficial homebrew port of [CrashWOC: NuWorld](https://github.com/denzi-gh/crashwoc-nuworld) to the Nintendo
@@ -16,7 +16,8 @@ need your own copy of the game (see the [supported discs](../README.md)).
 ## Status
 
 - The whole game runs, start to end, with saves.
-- 60 fps in nearly every level with the overclock below. Crash and Burn runs at about 40 fps.
+- Playable from start to end with only a CPU overclock (see below); the GPU stays at its stock clock. 60 fps in
+  nearly every level; Crash and Burn and Compactor Reactor run at about 50 fps.
 - Tested on a Switch 1 (Atmosphère) with the PAL v2.01 Platinum disc.
 
 ## What you need
@@ -56,8 +57,25 @@ afterwards, or the forwarder stops working; replacing it with a newer build at t
 
 ## Overclock
 
-Set the CPU to **1785 MHz** and the GPU to **921 MHz** for NuWorld in sys-clk. At stock clocks most levels still play,
-but the busiest ones slow down.
+Set the CPU to **1683 MHz** for NuWorld in sys-clk and leave the GPU and the memory at their stock clocks: the whole
+game plays like that. Most levels need less (1224-1326 MHz is enough for Arctic Antics; Crash and Burn runs at about
+50 fps at 1428 MHz), but the busiest ones, like Compactor Reactor, still dip below 1683 MHz.
+
+We are still working on the game thread's speed, to need less of an overclock (or none) in later versions.
+
+The game's logic runs 60 steps a second; when a step takes longer than 1/60 of a second the game, as
+on the PS2, waits for the next one and plays at half speed. At the stock 1020 MHz some sections (in Arctic Antics, for
+one) take a little longer than that and slow down; at 1224 MHz they fit. The GPU draws those sections in about 12 ms
+a frame at its stock handheld clock.
+
+The full overclock, CPU **1785 MHz** and GPU **921 MHz**, is no longer needed, but it does no harm.
+
+To see where a level's time goes, turn on **Debug > Performance overlay** in the debug menu (L3 + R3). Once a second
+it shows the frames per second and the game's steps per second, the longest frame and game step of that second, how
+long the main thread takes to draw and to swap (and where in its commands), how busy the game thread is, the GPU's
+time for a frame and its costliest commands; every 5 seconds the same text goes to the log in `sdmc:/switch/NuWorld/`.
+If the game slows down, a game step over 17 ms is the CPU; screenshots of the overlay or the log help with
+performance reports.
 
 ## Controls
 
@@ -103,7 +121,7 @@ Every change for the console is behind `NW_SWITCH` (or `__SWITCH__`), so the PC 
 ## Credits
 
 - **NuWorld and the decompilation**: [denzi](https://github.com/denzi-gh) and the NuWorld contributors.
-- **Switch port**: [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)) together with Claude (Anthropic's AI): the code was
+- **Switch port**: [Manu](https://github.com/Emanuele110706) ([UluP Labs](https://github.com/UluP-Labs)) together with Claude (Anthropic's AI): the code was
   written with Claude, and Manu drove the project, tested every build on real hardware and tracked down the problems
   with the logs.
 

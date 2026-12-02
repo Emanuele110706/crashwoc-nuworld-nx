@@ -8,6 +8,21 @@
 
 #include "platform/log.h"
 
+#include <switch.h>
+
+/* game.c: a thread's preferred core. Its mask stays the process's own, so the kernel can still move it to a core that
+ * is free; only where it starts changes. */
+void nw_switch_thread_core(int core)
+{
+    u64 mask = 0;
+    Result rc = svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
+    if (R_SUCCEEDED(rc) && (mask & (1ull << core))) {
+        rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, (u32)mask);
+    }
+    nw_log_info(NW_LOG_APP, "thread on core %d (cores 0x%llx): %s", core, (unsigned long long)mask,
+                R_SUCCEEDED(rc) ? "ok" : "failed");
+}
+
 void nw_crash_install(void)
 {
 }

@@ -21,6 +21,43 @@
 #define NW_BE_SILHOUETTES 64
 #define NW_BE_SILHOUETTE_SIZES 4
 
+#ifdef NW_SWITCH
+/* The overlay's CPU split of the commands: time in the GL draw calls (where Mesa validates the state the calls
+ * before them set), the rest being the state itself (nw_vu_use/nw_vu_pass, timed in vu.c) and the backend's own. */
+static bool nw_be_cpu_timing;
+static uint64_t nw_be_cpu_draw_ns;
+static void nw_be_draw_elements(GLenum mode, GLsizei count, GLenum type, const void *indices)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawElements(mode, count, type, indices);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+static void nw_be_draw_arrays(GLenum mode, GLint first, GLsizei count)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawArrays(mode, first, count);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+static void nw_be_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count, GLsizei instances)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawArraysInstanced(mode, first, count, instances);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+#undef glDrawElements
+#undef glDrawArrays
+#undef glDrawArraysInstanced
+#define glDrawElements nw_be_draw_elements
+#define glDrawArrays nw_be_draw_arrays
+#define glDrawArraysInstanced nw_be_draw_arrays_instanced
+#endif
+
 /* A GS surface as a power-of-two texture at scale n, GS row y at rows from n * (th - 1 - y). */
 typedef struct NwBeSurf {
     int32_t addr; /* NW_SURF_BACK, NW_SURF_FRONT, a GS address, 0 for the targets the port does not draw */
@@ -75,6 +112,317 @@ static struct {
     int sil_level[NW_BE_SILHOUETTES];
     uint32_t nsil;
 } nw_be;
+
+static const char *const nw_be_cmd_names[] = { "draw",  "draw ordering table", "clear",     "rect",
+                                               "sprites", "target",            "skin",      "verts",
+                                               "particles", "volumes",         "waves" };
+_Static_assert(SDL_arraysize(nw_be_cmd_names) == NW_CMD_WAVES + 1, "a name per NwCmdOp");
+
+#ifdef NW_SWITCH
+/* The performance overlay: draw commands counted per run, and one frame in NW_BE_PERF_EVERY timed on the GPU with a
+ * GL_TIME_ELAPSED query read a few frames later, when it is ready, so the CPU never waits for it. */
+#define NW_BE_PERF_QUERIES 4
+#define NW_BE_PERF_EVERY 15
+static struct {
+    bool on, made;
+    GLuint q[NW_BE_PERF_QUERIES];
+    bool busy[NW_BE_PERF_QUERIES];
+    unsigned next, frame;
+    uint64_t runs, draws, gpu_ns, gpu_samples;
+    uint64_t frames, interp_ns, upload_ns, commands_ns, total_ns;
+    uint64_t buffers_ns, clear_ns, present_ns;
+    uint64_t copies, copy_px; /* whole-target copies (a draw reading its own target) and their pixels */
+} nw_be_perf;
+
+/* The sampled frames' GPU timeline, every other one: a timestamp before each command (and the frame's setup, its
+ * tail and the present), each gap put on the part the command belongs to, apart when it draws to another target
+ * than the back buffer; the ones between count the pixels each command draws (GL_SAMPLES_PASSED), as such queries
+ * around every command would slow the timed frame. Read back on a later frame, when the last one is ready. */
+enum {
+    NW_BE_PART_SETUP = NW_CMD_WAVES + 1, /* uploads and the frame's buffers */
+    NW_BE_PART_TAIL,                     /* after the commands: the resolve and the front buffer copy */
+    NW_BE_PART_PRESENT,                  /* the window: clear and the picture scaled to it */
+    NW_BE_PARTS,
+    NW_BE_PART_OFF = 0x80, /* a command drawing to another target than the back buffer */
+};
+#define NW_BE_TS_MAX 3000
+#define NW_BE_TL_NOCMD 0xFFFF
+static struct {
+    GLuint q[NW_BE_TS_MAX], px[NW_BE_TS_MAX];
+    uint8_t part[NW_BE_TS_MAX];
+    uint16_t cmd[NW_BE_TS_MAX];        /* the mark's command, NW_BE_TL_NOCMD for the others */
+    NwVuDrawInfo info[NW_BE_TS_MAX];   /* by command, as recorded */
+    uint32_t n, ncmds;
+    bool made, rec, pending, ran, pixels_mode;
+    uint64_t part_ns[2][NW_BE_PARTS], pixels, frames, pixel_frames;
+    /* The last timed frame's and the last counted frame's commands. */
+    uint32_t t_ns[NW_BE_TS_MAX], t_n;
+    NwVuDrawInfo t_info[NW_BE_TS_MAX];
+    uint8_t t_part[NW_BE_TS_MAX];
+    uint32_t c_px[NW_BE_TS_MAX], c_n;
+} nw_be_tl;
+
+static void nw_be_tl_mark(unsigned part, uint32_t cmd)
+{
+    if (!nw_be_tl.rec || nw_be_tl.pixels_mode || nw_be_tl.n >= NW_BE_TS_MAX) {
+        return;
+    }
+    glQueryCounter(nw_be_tl.q[nw_be_tl.n], GL_TIMESTAMP);
+    nw_be_tl.part[nw_be_tl.n] = (uint8_t)part;
+    nw_be_tl.cmd[nw_be_tl.n++] = (uint16_t)(cmd < NW_BE_TS_MAX ? cmd : NW_BE_TL_NOCMD);
+}
+
+static unsigned nw_be_tl_part(const NwCmd *c)
+{
+    return (unsigned)c->op | (nw_be.target && nw_be.target->addr != NW_SURF_BACK ? NW_BE_PART_OFF : 0);
+}
+
+/* Around command i of the run being recorded. */
+static void nw_be_tl_cmd_begin(uint32_t i, const NwCmd *c)
+{
+    if (!nw_be_tl.rec || i >= NW_BE_TS_MAX) {
+        return;
+    }
+    nw_vu_last.program = NW_VU_PROGRAMS;
+    nw_be_tl.ran = true;
+    if (nw_be_tl.pixels_mode) {
+        glBeginQuery(GL_SAMPLES_PASSED, nw_be_tl.px[i]);
+    } else {
+        nw_be_tl_mark(nw_be_tl_part(c), i);
+    }
+}
+
+static void nw_be_tl_cmd_end(uint32_t i)
+{
+    if (!nw_be_tl.rec || i >= NW_BE_TS_MAX) {
+        return;
+    }
+    nw_be_tl.info[i] = nw_vu_last;
+    nw_be_tl.ncmds = i + 1;
+    if (nw_be_tl.pixels_mode) {
+        glEndQuery(GL_SAMPLES_PASSED);
+    }
+}
+
+static void nw_be_tl_read(void)
+{
+    if (nw_be_tl.pixels_mode) {
+        uint64_t sum = 0;
+        for (uint32_t i = 0; i < nw_be_tl.ncmds; i++) {
+            uint64_t px = 0;
+            glGetQueryObjectui64v(nw_be_tl.px[i], GL_QUERY_RESULT, &px);
+            nw_be_tl.c_px[i] = (uint32_t)px;
+            sum += px;
+        }
+        nw_be_tl.c_n = nw_be_tl.ncmds;
+        nw_be_tl.pixels += sum;
+        nw_be_tl.pixel_frames++;
+        return;
+    }
+    memset(nw_be_tl.t_ns, 0, sizeof(nw_be_tl.t_ns));
+    uint64_t prev = 0, t = 0;
+    glGetQueryObjectui64v(nw_be_tl.q[0], GL_QUERY_RESULT, &prev);
+    for (uint32_t i = 1; i < nw_be_tl.n; i++) {
+        glGetQueryObjectui64v(nw_be_tl.q[i], GL_QUERY_RESULT, &t);
+        unsigned part = nw_be_tl.part[i - 1];
+        uint64_t d = t > prev ? t - prev : 0;
+        nw_be_tl.part_ns[(part & NW_BE_PART_OFF) != 0][part & ~NW_BE_PART_OFF] += d;
+        uint16_t cmd = nw_be_tl.cmd[i - 1];
+        if (cmd != NW_BE_TL_NOCMD) {
+            nw_be_tl.t_ns[cmd] = (uint32_t)SDL_min(d, (uint64_t)UINT32_MAX);
+            nw_be_tl.t_part[cmd] = (uint8_t)part;
+        }
+        prev = t;
+    }
+    memcpy(nw_be_tl.t_info, nw_be_tl.info, sizeof(nw_be_tl.t_info));
+    nw_be_tl.t_n = nw_be_tl.ncmds;
+    nw_be_tl.frames++;
+}
+
+/* Reads the last recording back once it is ready (dropped if the frame drew no packet), then records this frame,
+ * timing and counting by turns; none while the last is not ready. */
+static void nw_be_tl_start(void)
+{
+    if (!nw_be_tl.made) {
+        glGenQueries(NW_BE_TS_MAX, nw_be_tl.q);
+        glGenQueries(NW_BE_TS_MAX, nw_be_tl.px);
+        nw_be_tl.made = true;
+    }
+    if (nw_be_tl.pending) {
+        GLuint ready = 0;
+        GLuint last = nw_be_tl.pixels_mode ? nw_be_tl.px[nw_be_tl.ncmds - 1] : nw_be_tl.q[nw_be_tl.n - 1];
+        glGetQueryObjectuiv(last, GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready) {
+            return;
+        }
+        nw_be_tl.pending = false;
+        nw_be_tl_read();
+        nw_be_tl.pixels_mode = !nw_be_tl.pixels_mode;
+    }
+    nw_be_tl.n = nw_be_tl.ncmds = 0;
+    nw_be_tl.ran = false;
+    nw_be_tl.rec = true;
+    nw_be_tl_mark(NW_BE_PART_SETUP, NW_BE_TL_NOCMD);
+}
+
+static void nw_be_tl_stop(void)
+{
+    if (nw_be_tl.rec) {
+        nw_be_tl_mark(NW_BE_PART_PRESENT, NW_BE_TL_NOCMD); /* the end */
+        nw_be_tl.rec = false;
+        nw_be_tl.pending = nw_be_tl.ran && (nw_be_tl.pixels_mode ? nw_be_tl.ncmds > 0 : nw_be_tl.n > 1);
+    }
+}
+
+/* "draw 12.1, particles 6.0, ..." the six largest parts, ms a frame; then the four costliest commands of the last
+ * timed frame: "#123 draw tric fast tex blend 3.10 ms". */
+static void nw_be_tl_take(char *out, size_t size, char *top, size_t topsize, double *pixels)
+{
+    static const char *const extra[] = { "setup", "tail", "present" };
+    out[0] = top[0] = '\0';
+    *pixels = nw_be_tl.pixel_frames ? (double)nw_be_tl.pixels / (double)nw_be_tl.pixel_frames : -1.0;
+    const double tick_ms = 625.0 / 384.0 / 1e6; /* ticks of 384/625 ns */
+    if (nw_be_tl.frames) {
+        double f = tick_ms / (double)nw_be_tl.frames;
+        bool used[2][NW_BE_PARTS] = { { false } };
+        size_t len = 0;
+        for (int k = 0; k < 6; k++) {
+            int bo = -1, bp = -1;
+            for (int o = 0; o < 2; o++) {
+                for (int q = 0; q < NW_BE_PARTS; q++) {
+                    if (!used[o][q] && nw_be_tl.part_ns[o][q] &&
+                        (bo < 0 || nw_be_tl.part_ns[o][q] > nw_be_tl.part_ns[bo][bp])) {
+                        bo = o;
+                        bp = q;
+                    }
+                }
+            }
+            if (bo < 0) {
+                break;
+            }
+            used[bo][bp] = true;
+            const char *name = bp <= NW_CMD_WAVES ? nw_be_cmd_names[bp] : extra[bp - NW_BE_PART_SETUP];
+            len += (size_t)SDL_snprintf(out + len, size > len ? size - len : 0, "%s%s%s %.1f", k == 3 ? "\n  " : k ? ", " : "",
+                                        name, bo ? " (other target)" : "", (double)nw_be_tl.part_ns[bo][bp] * f);
+        }
+    }
+    size_t len = 0;
+    bool taken[NW_BE_TS_MAX] = { false };
+    for (int k = 0; k < 4 && nw_be_tl.t_n; k++) {
+        uint32_t best = NW_BE_TS_MAX;
+        for (uint32_t i = 0; i < nw_be_tl.t_n; i++) {
+            if (!taken[i] && (best == NW_BE_TS_MAX || nw_be_tl.t_ns[i] > nw_be_tl.t_ns[best])) {
+                best = i;
+            }
+        }
+        if (best == NW_BE_TS_MAX) {
+            break;
+        }
+        taken[best] = true;
+        NwVuDrawInfo in = nw_be_tl.t_info[best];
+        unsigned part = nw_be_tl.t_part[best] & ~NW_BE_PART_OFF;
+        len += (size_t)SDL_snprintf(
+            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s%s %.2f ms", k ? "\n  " : "  ",
+            best, part <= NW_CMD_WAVES ? nw_be_cmd_names[part] : "?",
+            in.program < NW_VU_PROGRAMS ? nw_vu_program_name(in.program) : "", in.flags & NW_VU_INFO_FAST ? " fast" : "",
+            in.flags & NW_VU_INFO_TEX ? " tex" : "", in.flags & NW_VU_INFO_SURF ? " surf" : "", in.flags & NW_VU_INFO_BLEND ? " blend" : "",
+            in.flags & NW_VU_INFO_GS ? " gs" : "", in.flags & NW_VU_INFO_ATEST ? " atest" : "",
+            in.flags & NW_VU_INFO_ZCLUT ? " zclut" : "", nw_be_tl.t_part[best] & NW_BE_PART_OFF ? " (other target)" : "",
+            (double)nw_be_tl.t_ns[best] * tick_ms);
+    }
+    memset(nw_be_tl.part_ns, 0, sizeof(nw_be_tl.part_ns));
+    nw_be_tl.pixels = nw_be_tl.frames = nw_be_tl.pixel_frames = 0;
+}
+
+/* One whole-target copy of w x h pixels, for the overlay. */
+static void nw_be_perf_copy(int w, int h)
+{
+    nw_be_perf.copies++;
+    nw_be_perf.copy_px += (uint64_t)w * (uint64_t)h;
+}
+
+void nw_backend_perf_enable(bool on)
+{
+    nw_be_perf.on = on;
+    nw_be_cpu_timing = on;
+    nw_vu_cpu_timing(on);
+}
+
+void nw_backend_perf_take(NwBackendPerf *out)
+{
+    out->runs = nw_be_perf.runs;
+    out->draws = nw_be_perf.draws;
+    /* The Switch's GPU timestamps tick at 384/625 of a nanosecond (deko3d's dkTimestampToNs); Mesa reads them as ns. */
+    out->gpu_ms = nw_be_perf.gpu_samples
+                      ? (double)nw_be_perf.gpu_ns * 625.0 / 384.0 / 1e6 / (double)nw_be_perf.gpu_samples
+                      : -1.0;
+    double r = nw_be_perf.runs ? (double)nw_be_perf.runs : 1.0;
+    out->copies = (double)nw_be_perf.copies / r;
+    out->copy_mpix = (double)nw_be_perf.copy_px / 1e6 / r;
+    nw_be_perf.copies = nw_be_perf.copy_px = 0;
+    uint64_t fast, all;
+    nw_vu_fast_take(&fast, &all);
+    out->fast_pct = all ? 100.0 * (double)fast / (double)all : 0.0;
+    out->fast_on = *nw_vu_fast_toggle();
+    double fr = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
+    out->cpu_draw_ms = (double)nw_be_cpu_draw_ns / fr;
+    out->cpu_state_ms = (double)nw_vu_cpu_take() / fr;
+    nw_be_cpu_draw_ns = 0;
+    nw_be_tl_take(out->parts, sizeof(out->parts), out->top, sizeof(out->top), &out->pixels);
+    out->pic_w = nw_be.shown_w;
+    out->pic_h = nw_be.shown_h;
+    out->scale = nw_be.scale;
+    double f = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
+    out->interp_ms = (double)nw_be_perf.interp_ns / f;
+    out->upload_ms = (double)nw_be_perf.upload_ns / f;
+    out->commands_ms = (double)nw_be_perf.commands_ns / f;
+    uint64_t parts = nw_be_perf.interp_ns + nw_be_perf.upload_ns + nw_be_perf.commands_ns;
+    out->other_ms = nw_be_perf.total_ns > parts ? (double)(nw_be_perf.total_ns - parts) / f : 0.0;
+    out->buffers_ms = (double)nw_be_perf.buffers_ns / f;
+    out->clear_ms = (double)nw_be_perf.clear_ns / f;
+    out->present_ms = (double)nw_be_perf.present_ns / f;
+    nw_be_perf.buffers_ns = nw_be_perf.clear_ns = nw_be_perf.present_ns = 0;
+    nw_be_perf.runs = nw_be_perf.draws = nw_be_perf.gpu_ns = nw_be_perf.gpu_samples = 0;
+    nw_be_perf.frames = nw_be_perf.interp_ns = nw_be_perf.upload_ns = nw_be_perf.commands_ns = nw_be_perf.total_ns = 0;
+}
+
+/* Collects the queries that are ready; begins one on every NW_BE_PERF_EVERY-th frame. True: end it after the frame. */
+static bool nw_be_perf_begin(void)
+{
+    if (!nw_be_perf.made) {
+        if (!nw_be_perf.on) {
+            return false;
+        }
+        glGenQueries(NW_BE_PERF_QUERIES, nw_be_perf.q);
+        nw_be_perf.made = true;
+    }
+    for (unsigned i = 0; i < NW_BE_PERF_QUERIES; i++) {
+        GLuint ready = 0;
+        if (nw_be_perf.busy[i]) {
+            glGetQueryObjectuiv(nw_be_perf.q[i], GL_QUERY_RESULT_AVAILABLE, &ready);
+        }
+        if (ready) {
+            uint64_t ns = 0;
+            glGetQueryObjectui64v(nw_be_perf.q[i], GL_QUERY_RESULT, &ns);
+            nw_be_perf.gpu_ns += ns;
+            nw_be_perf.gpu_samples++;
+            nw_be_perf.busy[i] = false;
+        }
+    }
+    if (!nw_be_perf.on || ++nw_be_perf.frame % NW_BE_PERF_EVERY != 0 || nw_be_perf.busy[nw_be_perf.next]) {
+        return false;
+    }
+    glBeginQuery(GL_TIME_ELAPSED, nw_be_perf.q[nw_be_perf.next]);
+    return true;
+}
+
+static void nw_be_perf_end(void)
+{
+    glEndQuery(GL_TIME_ELAPSED);
+    nw_be_perf.busy[nw_be_perf.next] = true;
+    nw_be_perf.next = (nw_be_perf.next + 1) % NW_BE_PERF_QUERIES;
+}
+#endif
 
 static const NwVuMaterial nw_be_default = { { 0 }, { 0 }, { 0 }, NULL, { .ztst = 2 }, NULL, NULL };
 
@@ -195,6 +543,21 @@ void nw_backend_debug_menu(void)
 {
     nw_debug_toggle("Debug", "Wireframe", &nw_be.wireframe);
     nw_debug_action("Debug", "Screenshot", SDL_SCANCODE_F12, nw_be_screenshot, NULL);
+#ifdef NW_SWITCH
+    nw_debug_toggle("Debug", "Fast shaders", nw_vu_fast_toggle());
+#endif
+}
+
+/* The viewport as last set here, so a draw that needs it does not ask GL (a glGet waits for the driver). */
+static GLint nw_be_vp[4];
+
+static void nw_be_viewport(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    nw_be_vp[0] = x;
+    nw_be_vp[1] = y;
+    nw_be_vp[2] = w;
+    nw_be_vp[3] = h;
+    glViewport(x, y, w, h);
 }
 
 static void nw_be_ms_free(NwBeSurf *s)
@@ -363,10 +726,6 @@ static const char *const nw_be_job_names[] = { "upload mesh",  "upload texture",
                                                "upload skin",  "free mesh",      "free texture",
                                                "free sprites", "free skin",      "free host memory" };
 _Static_assert(SDL_arraysize(nw_be_job_names) == NW_GPU_FREE_HOST + 1, "a name per NwGpuOp");
-static const char *const nw_be_cmd_names[] = { "draw",  "draw ordering table", "clear",     "rect",
-                                               "sprites", "target",            "skin",      "verts",
-                                               "particles", "volumes",         "waves" };
-_Static_assert(SDL_arraysize(nw_be_cmd_names) == NW_CMD_WAVES + 1, "a name per NwCmdOp");
 
 static void nw_be_job(const NwGpuJob *job)
 {
@@ -497,7 +856,7 @@ static void nw_be_bind(NwBeSurf *s, int width, int height)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     s->dirty |= s->ms;
-    glViewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
+    nw_be_viewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
     nw_be.target = s;
     nw_be.width = width;
     nw_be.height = height;
@@ -558,6 +917,9 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     }
     if (s == nw_be.target) {
         nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
+#ifdef NW_SWITCH
+        nw_be_perf_copy(s->tw * s->n, s->th * s->n);
+#endif
         glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
         glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
                           GL_NEAREST);
@@ -572,14 +934,20 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     return &tex;
 }
 
+/* The draws read it at their own pixels (texelFetch at gl_FragCoord, the gems inside the viewport): only the part of
+ * the target bound for drawing (nw_be_bind's viewport, e.g. 640 x 448 of a 1024 x 512 surface) is copied. */
 static const NwVuTexture *nw_be_dst(void)
 {
     static NwVuTexture tex;
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
+    int n = s->n;
+    int w = SDL_clamp(nw_be.width, 1, s->tw) * n, y0 = (s->th - SDL_clamp(nw_be.height, 1, s->th)) * n, y1 = s->th * n;
+#ifdef NW_SWITCH
+    nw_be_perf_copy(w, y1 - y0);
+#endif
     glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-    glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
+    glBlitFramebuffer(0, y0, w, y1, 0, y0, w, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     nw_be.copy_of = s;
     nw_be.copy_run = nw_be.runs;
@@ -592,6 +960,9 @@ static const NwVuZClut *nw_be_zclut(const NwZClut *z)
     static NwVuZClut vz;
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.zcopy, 0, s->tw, s->th);
+#ifdef NW_SWITCH
+    nw_be_perf_copy(s->tw * s->n, s->th * s->n);
+#endif
     glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
     glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_DEPTH_BUFFER_BIT,
                       GL_NEAREST);
@@ -938,7 +1309,7 @@ static void nw_be_silhouettes(const NwPacket *p)
         nw_be.sil_id[slot] = q->silhouette;
         nw_be.sil_level[slot] = level;
         glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
-        glViewport(0, 0, size, size);
+        nw_be_viewport(0, 0, size, size);
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         for (uint32_t j = 0; j < p->ncmds; j++) {
@@ -1196,7 +1567,7 @@ static bool nw_be_gem(const NwPacket *p, const NwCmd *c, NwVuProgram program, co
     g.kind = gem->kind;
     g.role = gem->role;
     g.panel = nw_be_panel_view(&p->views[c->view]);
-    glGetIntegerv(GL_VIEWPORT, g.viewport);
+    memcpy(g.viewport, nw_be_vp, sizeof(g.viewport));
 
     GLuint backdrop = nw_be_gem_backdrop();
     NwVuObject o;
@@ -1456,6 +1827,9 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     glEnable(GL_DEPTH_TEST);
     glPolygonMode(GL_FRONT_AND_BACK, nw_be.wireframe ? GL_LINE : GL_FILL);
     nw_crash_phase("upload the frame's rects, verts, particles and palettes", 0, 0);
+#ifdef NW_SWITCH
+    uint64_t bt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+#endif
     nw_be_rects(p);
     nw_be_verts(p);
     nw_be_ptls(p);
@@ -1469,6 +1843,11 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)p->nidx * (GLsizeiptr)sizeof(uint32_t), p->idx,
                      GL_STREAM_DRAW);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        nw_be_perf.buffers_ns += SDL_GetTicksNS() - bt0;
+    }
+#endif
     nw_be_silhouettes(p);
     if (nw_be.nsil) {
         nw_be_bind(back, nw_be.shown_w, nw_be.shown_h);
@@ -1477,9 +1856,16 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     }
     uint32_t rects = 0;
     nw_be.nheld = 0;
+#ifdef NW_SWITCH
+    nw_be_perf.runs++;
+    nw_be_perf.draws += p->ncmds;
+#endif
     for (uint32_t i = 0; i < p->ncmds; i++) {
         const NwCmd *c = &p->cmds[i];
         nw_crash_phase(c->op <= NW_CMD_WAVES ? nw_be_cmd_names[c->op] : "command", i, p->ncmds);
+#ifdef NW_SWITCH
+        nw_be_tl_cmd_begin(i, c);
+#endif
         nw_be_gems_flush(p, c);
         switch (c->op) {
         case NW_CMD_DRAW:
@@ -1516,8 +1902,14 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
             }
             break;
         }
+#ifdef NW_SWITCH
+        nw_be_tl_cmd_end(i);
+#endif
     }
     nw_be_gems_flush(p, NULL);
+#ifdef NW_SWITCH
+    nw_be_tl_mark(NW_BE_PART_TAIL, NW_BE_TL_NOCMD);
+#endif
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     nw_be_resolve(back);
     NwBeSurf *front = nw_be_surf(NW_SURF_FRONT, back->tw, back->th);
@@ -1580,6 +1972,9 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
 {
     int n = back->n, level = 0;
     nw_be_resolve(back);
+#ifdef NW_SWITCH
+    nw_vu_surf_sampler_reset();
+#endif
     while (level < 12 && (bw * n) >> (level + 1) >= w && (bh * n) >> (level + 1) >= h) {
         level++;
     }
@@ -1590,7 +1985,7 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
     }
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(x, y, w, h);
+    nw_be_viewport(x, y, w, h);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glUseProgram(nw_be.present_prog);
@@ -1603,6 +1998,13 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
 
 const NwPacket *nw_backend_frame(int width, int height, double now)
 {
+#ifdef NW_SWITCH
+    bool timed = nw_be_perf_begin();
+    if (timed) {
+        nw_be_tl_start();
+    }
+    uint64_t pt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0, pt1 = pt0;
+#endif
     const NwPacket *prev;
     const NwPacket *p = nw_packet_take_pair(&prev);
     const NwPacket *run = p;
@@ -1611,12 +2013,24 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
         t = nw_interp_t(prev, p, now);
         run = nw_interp_blend(prev, p, t);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        pt1 = SDL_GetTicksNS();
+        nw_be_perf.interp_ns += pt1 - pt0;
+    }
+#endif
     uint32_t njobs = nw_gpu_take(p ? p->seq : 0, &nw_be.jobs, &nw_be.jobcap);
     for (uint32_t i = 0; i < njobs; i++) {
         NwGpuOp op = nw_be.jobs[i].op;
         nw_crash_phase(op <= NW_GPU_FREE_HOST ? nw_be_job_names[op] : "job", i, njobs);
         nw_be_job(&nw_be.jobs[i]);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        uint64_t now_ns = SDL_GetTicksNS();
+        nw_be_perf.upload_ns += now_ns - pt1;
+    }
+#endif
     /* The back buffer at the size of the packet's first back-buffer target, 640 x 512 before one. */
     int bw = nw_be.shown_w ? nw_be.shown_w : 640, bh = nw_be.shown_h ? nw_be.shown_h : 512;
     for (uint32_t i = 0; p && i < p->ncmds; i++) {
@@ -1646,19 +2060,40 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     glDepthMask(GL_TRUE);
     NwBeSurf *back = nw_be_surf(NW_SURF_BACK, tw, th);
     if (back && p && (p->seq != nw_be.drawn || t != nw_be.drawn_t)) {
+#ifdef NW_SWITCH
+        uint64_t rt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
         nw_be_run(run, back);
+        if (nw_be_perf.on) {
+            nw_be_perf.commands_ns += SDL_GetTicksNS() - rt0;
+        }
+#else
+        nw_be_run(run, back);
+#endif
         nw_be.drawn_t = t;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_TRUE);
     }
     nw_crash_phase("present", 0, 0);
+#ifdef NW_SWITCH
+    uint64_t ct0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+    nw_be_tl_mark(NW_BE_PART_PRESENT, NW_BE_TL_NOCMD);
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, width, height);
+    nw_be_viewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#ifdef NW_SWITCH
+    uint64_t ct1 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+#endif
     if (back) {
         nw_be_present(back, bw, bh, (width - w) / 2, (height - h) / 2, w, h);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        nw_be_perf.clear_ns += ct1 - ct0;
+        nw_be_perf.present_ns += SDL_GetTicksNS() - ct1;
+    }
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (nw_be.runs && !nw_be.checked) {
         GLenum e = glGetError();
@@ -1667,6 +2102,16 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
         }
         nw_be.checked = true;
     }
+#ifdef NW_SWITCH
+    nw_be_tl_stop();
+    if (timed) {
+        nw_be_perf_end();
+    }
+    if (nw_be_perf.on) {
+        nw_be_perf.frames++;
+        nw_be_perf.total_ns += SDL_GetTicksNS() - pt0;
+    }
+#endif
     nw_crash_phase("between frames", 0, 0);
     return p;
 }

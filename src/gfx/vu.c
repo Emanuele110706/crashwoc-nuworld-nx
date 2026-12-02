@@ -13,7 +13,7 @@
 /* The Switch's CPU spends most of a busy frame (2000 draws) in the driver's uniform calls, which nw_vu_use makes
  * for every draw whether or not a value changed: each program's last values are kept here and a call that would
  * repeat one is skipped. Keyed by GL program and location; values past 64 bytes always go through. */
-#define NW_UC_PROGS 64
+#define NW_UC_PROGS 96
 #define NW_UC_LOCS 128
 static struct {
     uint8_t n;
@@ -390,7 +390,7 @@ static const char nw_vu_fs[] =
     "#if PROGRAM == PTL\n"
     "    return p & (n - 1);\n"
     "#else\n"
-    "    return p >= 0 ? p % n : n - 1 - (-1 - p) % n;\n"
+    "    return (n & (n - 1)) == 0 ? p & (n - 1) : p >= 0 ? p % n : n - 1 - (-1 - p) % n;\n"
     "#endif\n"
     "}\n"
     "vec4 texel(ivec2 p, int lod)\n"
@@ -508,6 +508,25 @@ static const char nw_vu_fs[] =
     "#else\n"
     "    vec2 st = v_uv;\n"
     "#endif\n"
+    /* Switch FAST: the draws on the GPU-filtered texture (or none) without Z CLUTs or the GS blend, in a shader
+     * with nothing else in it (the whole one holds every path's registers, which slows every pixel). */
+    "#if FAST\n"
+    "    if (u_texmode.x != 0) {\n"
+    "#if PARTICLE\n"
+    "        vec4 t = floor(texture(u_hw, st) * 255.0 + 0.5);\n"
+    "#else\n"
+    /* A surface (3) by the sampler nw_vu_use binds to unit 2 with the GS filter and CLAMP, a filtered one (5)
+     * by its own: the GS's taps at level 0 (a surface has no others), as sample_gs takes them. */
+    "        vec4 t = u_texmode.x >= 3 ? filtered(st) : floor(texture(u_hw, st) * 255.0 + 0.5);\n"
+    "#endif\n"
+    "        c.rgb = min(floor(c.rgb * t.rgb / 128.0), 255.0);\n"
+    "        c.a = u_tcc != 0 ? min(floor(c.a * t.a / 128.0), 255.0) : c.a;\n"
+    "    }\n"
+    "    if (atest(int(c.a)) == (u_atest.z != 0)) {\n"
+    "        discard;\n"
+    "    }\n"
+    "    o_col = vec4(u_ascolour != 0 ? vec3(c.a / 128.0) : c.rgb / 255.0, c.a / 128.0);\n"
+    "#else\n"
     "    if (u_texmode.x != 0) {\n"
     "#if PARTICLE\n"
     "        vec4 t = u_hwon != 0 ? floor(texture(u_hw, st) * 255.0 + 0.5) : floor(sample_gs(st));\n"
@@ -538,6 +557,7 @@ static const char nw_vu_fs[] =
     "    }\n"
     "#endif\n"
     "    o_col = vec4(u_ascolour != 0 ? vec3(c.a / 128.0) : c.rgb / 255.0, c.a / 128.0);\n"
+    "#endif\n"
     "}\n";
 
 static const char nw_gem_fs[] =
@@ -692,13 +712,30 @@ static const char nw_gem_fs[] =
     "    o_col = vec4(knee(col * (panel ? 0.82 : 1.0)), 1.0);\n"
     "}\n";
 
-static struct {
+typedef struct {
     GLuint prog;
     GLint hwon;
     GLint lv, diffuse, ambient, lightdir, lightcol, uvoff, sprite, texmode, texlod, tcc, ascolour, atest, joints, blend,
         uv, ptl, zclut, zclear, zalpha, zad, gsblend, vu, frag, wave, filter, texalpha, zero;
     GLint world, vp, eye, cam, tint, gem, viewport;
-} nw_vu[NW_VU_PROGRAMS];
+} NwVuLocs;
+/* Each program whole and, on the Switch, FAST (see nw_vu_fs); nw_vu is the row nw_vu_use last picked, which the
+ * calls after it for the same draw (nw_vu_pass, nw_vu_skin, nw_vu_ptl, nw_vu_gem) set uniforms on. */
+#ifdef NW_SWITCH
+#define NW_VU_VARIANTS 2
+#else
+#define NW_VU_VARIANTS 1
+#endif
+static NwVuLocs nw_vu_all[NW_VU_VARIANTS][NW_VU_PROGRAMS];
+static NwVuLocs *nw_vu = nw_vu_all[0];
+static int nw_vu_variant; /* the one nw_vu_shader and nw_vu_link make */
+#ifdef NW_SWITCH
+static bool nw_vu_fast_on = true;
+static uint64_t nw_vu_fast_draws, nw_vu_draws;
+static bool nw_vu_timing;
+static uint64_t nw_vu_cpu_ns;
+NwVuDrawInfo nw_vu_last;
+#endif
 static NwTexFilter nw_vu_filter_mode;
 #ifndef NW_SWITCH
 #define nw_vu_hw_bind(program, tex, s) ((void)0)
@@ -723,7 +760,8 @@ static GLuint nw_vu_shader(GLenum type, NwVuProgram program, const char *src)
     }
     SDL_snprintf(head + n, sizeof(head) - (size_t)n,
                   "#define PROGRAM %d\n#define PARTICLE (PROGRAM == PTL || PROGRAM == PTL_GENERAL)\n"
-                  "#define GEMS (PROGRAM == GEM || PROGRAM == SKNGEM)\n", (int)program);
+                  "#define GEMS (PROGRAM == GEM || PROGRAM == SKNGEM)\n#define FAST %d\n", (int)program,
+                  nw_vu_variant);
     const GLchar *parts[2] = { head, src };
     GLuint s = glCreateShader(type);
     GLint ok = 0;
@@ -750,6 +788,7 @@ static bool nw_vu_link(NwVuProgram program)
         return false;
     }
     GLint ok = 0;
+    nw_vu = nw_vu_all[nw_vu_variant];
     GLuint p = nw_vu[program].prog = glCreateProgram();
     glAttachShader(p, vs);
     glAttachShader(p, fs);
@@ -857,12 +896,22 @@ static bool nw_vu_silhouette_link(bool skin)
 
 bool nw_vu_init(void)
 {
-    for (int i = 0; i < NW_VU_PROGRAMS; i++) {
-        if (!nw_vu_link((NwVuProgram)i)) {
-            nw_vu_shutdown();
-            return false;
+    for (nw_vu_variant = 0; nw_vu_variant < NW_VU_VARIANTS; nw_vu_variant++) {
+        for (int i = 0; i < NW_VU_PROGRAMS; i++) {
+            bool gem = i == NW_VU_GEM || i == NW_VU_SKNGEM;
+            if (nw_vu_variant && gem) {
+                continue; /* the gems' own shader has no FAST */
+            }
+            if (!nw_vu_link((NwVuProgram)i)) {
+                nw_vu_variant = 0;
+                nw_vu = nw_vu_all[0];
+                nw_vu_shutdown();
+                return false;
+            }
         }
     }
+    nw_vu_variant = 0;
+    nw_vu = nw_vu_all[0];
     if (!nw_vu_silhouette_link(false) || !nw_vu_silhouette_link(true)) {
         nw_vu_shutdown();
         return false;
@@ -872,9 +921,11 @@ bool nw_vu_init(void)
 
 void nw_vu_shutdown(void)
 {
-    for (int i = 0; i < NW_VU_PROGRAMS; i++) {
-        glDeleteProgram(nw_vu[i].prog);
-        nw_vu[i].prog = 0;
+    for (int v = 0; v < NW_VU_VARIANTS; v++) {
+        for (int i = 0; i < NW_VU_PROGRAMS; i++) {
+            glDeleteProgram(nw_vu_all[v][i].prog);
+            nw_vu_all[v][i].prog = 0;
+        }
     }
     for (int i = 0; i < 2; i++) {
         glDeleteProgram(nw_vu_sil[i].prog);
@@ -934,9 +985,11 @@ void nw_vu_skin(NwVuProgram program, uint32_t joints, uint32_t weights, uint32_t
 
 void nw_vu_waves(const float waves[32][4])
 {
-    for (int program = NW_VU_WATER; program <= NW_VU_WATERUV; program++) {
-        glUseProgram(nw_vu[program].prog);
-        glUniform4fv(nw_vu[program].wave, 32, waves[0]);
+    for (int v = 0; v < NW_VU_VARIANTS; v++) {
+        for (int program = NW_VU_WATER; program <= NW_VU_WATERUV; program++) {
+            glUseProgram(nw_vu_all[v][program].prog);
+            glUniform4fv(nw_vu_all[v][program].wave, 32, waves[0]);
+        }
     }
 }
 
@@ -952,8 +1005,123 @@ NwVuProgram nw_vu_particle_program(const NwVuTexture *texture, const NwMtlState 
     return texture && texture->power_of_two && state->mmin < 2 && bilinear ? NW_VU_PTL : NW_VU_PTL_GENERAL;
 }
 
+#ifdef NW_SWITCH
+/* FAST takes the draws that read nothing but the GPU-filtered texture: no Z CLUT, no GS blend (frame copy), no
+ * surface, a palette baked into the RGBA8 copy, a filter other than nearest (see nw_vu_hw_bind). */
+static bool nw_vu_fast(NwVuProgram program, const NwVuMaterial *m)
+{
+    if (!nw_vu_fast_on || program == NW_VU_GEM || program == NW_VU_SKNGEM || m->zclut || (m->state.abe && m->dst)) {
+        return false;
+    }
+    if (!m->tex || !m->tex->index) {
+        return true;
+    }
+    if (m->tex->surface) {
+        /* sample_gs on a surface: level 0, bilinear by MMAG when magnified, by MMIN (1, 4, 5) when not; FAST when
+         * the two agree, as one GL filter does then. */
+        bool mag = m->state.mmag == 1, min = m->state.mmin == 1 || m->state.mmin >= 4;
+        return m->tex->filtered || mag == min;
+    }
+    return m->tex->hw && nw_vu_filter_mode != NW_FILTER_NEAREST;
+}
+
+/* Unit 2's sampler for a FAST draw on a surface: GS filter and CLAMP; 0 (the texture's own) for every other. */
+static GLuint nw_vu_surf_samplers[8], nw_vu_surf_bound;
+
+static void nw_vu_surf_sampler(bool fast, const NwVuMaterial *m)
+{
+    GLuint want = 0;
+    if (fast && m->tex && m->tex->index && m->tex->surface && !m->tex->filtered) {
+        unsigned i = (m->state.mmag == 1) | (m->state.wms == 1) << 1 | (m->state.wmt == 1) << 2;
+        if (!nw_vu_surf_samplers[i]) {
+            glGenSamplers(1, &nw_vu_surf_samplers[i]);
+            GLuint s = nw_vu_surf_samplers[i];
+            GLint f = i & 1 ? GL_LINEAR : GL_NEAREST;
+            glSamplerParameteri(s, GL_TEXTURE_MIN_FILTER, f);
+            glSamplerParameteri(s, GL_TEXTURE_MAG_FILTER, f);
+            glSamplerParameteri(s, GL_TEXTURE_WRAP_S, i & 2 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            glSamplerParameteri(s, GL_TEXTURE_WRAP_T, i & 4 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        }
+        want = nw_vu_surf_samplers[i];
+    }
+    if (want != nw_vu_surf_bound) {
+        glBindSampler(2, want);
+        nw_vu_surf_bound = want;
+    }
+}
+
+void nw_vu_surf_sampler_reset(void)
+{
+    if (nw_vu_surf_bound) {
+        glBindSampler(2, 0);
+        nw_vu_surf_bound = 0;
+    }
+}
+
+bool *nw_vu_fast_toggle(void)
+{
+    return &nw_vu_fast_on;
+}
+
+void nw_vu_cpu_timing(bool on)
+{
+    nw_vu_timing = on;
+}
+
+uint64_t nw_vu_cpu_take(void)
+{
+    uint64_t ns = nw_vu_cpu_ns;
+    nw_vu_cpu_ns = 0;
+    return ns;
+}
+
+const char *nw_vu_program_name(unsigned program)
+{
+    static const char *const names[NW_VU_PROGRAMS] = { "tric",    "tricu",  "trica",    "tricdv",   "faceon",
+                                                       "facey",   "skin",   "trixuv",   "skinxuv",  "ptl",
+                                                       "water",   "wateruv", "triglass", "sknglass", "ptl_general",
+                                                       "gem",     "skngem" };
+    return program < NW_VU_PROGRAMS ? names[program] : "-";
+}
+
+void nw_vu_fast_take(uint64_t *fast, uint64_t *draws)
+{
+    *fast = nw_vu_fast_draws;
+    *draws = nw_vu_draws;
+    nw_vu_fast_draws = nw_vu_draws = 0;
+}
+#endif
+
+#ifdef NW_SWITCH
+static uint32_t nw_vu_use_timed(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2]);
+
 uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
 {
+    uint64_t t0 = nw_vu_timing ? SDL_GetTicksNS() : 0;
+    uint32_t n = nw_vu_use_timed(program, o, m, pass);
+    if (nw_vu_timing) {
+        nw_vu_cpu_ns += SDL_GetTicksNS() - t0;
+    }
+    return n;
+}
+
+static uint32_t nw_vu_use_timed(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
+#else
+uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
+#endif
+{
+#ifdef NW_SWITCH
+    bool fast = nw_vu_fast(program, m);
+    nw_vu = nw_vu_all[fast];
+    nw_vu_fast_draws += fast;
+    nw_vu_draws++;
+    nw_vu_last.program = (uint8_t)program;
+    nw_vu_last.flags = (uint8_t)((fast ? NW_VU_INFO_FAST : 0) |
+                                 (m->tex && m->tex->index ? NW_VU_INFO_TEX : 0) |
+                                 (m->state.abe ? NW_VU_INFO_BLEND : 0) | (m->state.abe && m->dst ? NW_VU_INFO_GS : 0) |
+                                 (m->state.ate ? NW_VU_INFO_ATEST : 0) | (m->zclut ? NW_VU_INFO_ZCLUT : 0) |
+                                 (m->tex && m->tex->index && m->tex->surface ? NW_VU_INFO_SURF : 0));
+#endif
     glUseProgram(nw_vu[program].prog);
     glUniformMatrix4fv(nw_vu[program].lv, 1, GL_FALSE, o->lv);
     glUniform4fv(nw_vu[program].diffuse, 1, m->diffuse);
@@ -968,11 +1136,10 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
     const NwVuZClut *z = m->zclut;
     bool zonly = z && !z->alpha && !z->ad;
     bool textured = !zonly && m->tex && m->tex->index;
-    glUniform4i(nw_vu[program].texmode,
-                zonly      ? 4
-                : textured ? (m->tex->surface ? (m->tex->filtered ? 5 : 3) : m->tex->clut ? 1 : 2)
-                           : 0,
-                m->state.mmag, m->state.wms == 1, m->state.wmt == 1);
+    int texmode = zonly      ? 4
+                  : textured ? (m->tex->surface ? (m->tex->filtered ? 5 : 3) : m->tex->clut ? 1 : 2)
+                             : 0;
+    glUniform4i(nw_vu[program].texmode, texmode, m->state.mmag, m->state.wms == 1, m->state.wmt == 1);
     glUniform4i(nw_vu[program].texlod, m->state.mmin, m->state.mxl, m->state.l, m->state.k);
     glUniform1i(nw_vu[program].filter, (GLint)nw_vu_filter_mode);
     glUniform1i(nw_vu[program].tcc, (z && !z->ad) || (textured && m->tex->tcc));
@@ -1031,6 +1198,9 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
         glBindTexture(GL_TEXTURE_2D, m->tex->index);
     }
     nw_vu_hw_bind(program, textured && !zonly && !m->tex->surface ? m->tex : NULL, &m->state);
+#ifdef NW_SWITCH
+    nw_vu_surf_sampler(fast, m);
+#endif
     return nw_mtl_passes(&m->state, pass);
 }
 
@@ -1060,6 +1230,9 @@ void nw_vu_filter(NwTexFilter filter)
 
 void nw_vu_pass(NwVuProgram program, const NwVuMaterial *m, const NwMtlPass *pass)
 {
+#ifdef NW_SWITCH
+    uint64_t t0 = nw_vu_timing ? SDL_GetTicksNS() : 0;
+#endif
     glUniform4i(nw_vu[program].atest, m->state.ate ? m->state.atst : 1, m->state.aref, pass->failed, 0);
     if (program == NW_VU_PTL || program == NW_VU_PTL_GENERAL) {
         NwMtlBlend blend;
@@ -1069,6 +1242,11 @@ void nw_vu_pass(NwVuProgram program, const NwVuMaterial *m, const NwMtlPass *pas
     }
     glColorMask(pass->rgb, pass->rgb, pass->rgb, pass->alpha && nw_vu_alpha);
     glDepthMask(pass->z);
+#ifdef NW_SWITCH
+    if (nw_vu_timing) {
+        nw_vu_cpu_ns += SDL_GetTicksNS() - t0;
+    }
+#endif
 }
 
 #ifdef NW_SWITCH

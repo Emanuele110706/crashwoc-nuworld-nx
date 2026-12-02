@@ -57,6 +57,20 @@ void nw_game_shutdown(void)
     nw_game.lock = NULL;
 }
 
+#ifdef NW_SWITCH
+/* The Switch: the game thread starts on its own core (1) instead of the main thread's (0), where the renderer runs;
+ * it may still move to the others (src/platform/switch/crash_switch.c). */
+void nw_switch_thread_core(int core);
+
+/* Nanoseconds the game thread has spent waiting for vblanks, for the performance overlay (main.c). */
+static uint64_t nw_game_waited_ns;
+
+uint64_t nw_game_wait_ns(void)
+{
+    return __atomic_load_n(&nw_game_waited_ns, __ATOMIC_RELAXED);
+}
+#endif
+
 static void nw_game_set_state(NwGameState state)
 {
     SDL_LockMutex(nw_game.lock);
@@ -89,6 +103,9 @@ void nw_game_host_enter(void)
 static int SDLCALL nw_game_run(void *arg)
 {
     (void)arg;
+#ifdef NW_SWITCH
+    nw_switch_thread_core(1);
+#endif
     nw_game_host_enter();
     nw_game.entry(nw_game.argc, nw_game.argv);
     nw_game_set_state(NW_GAME_RETURNED);
@@ -219,7 +236,13 @@ uint64_t nw_game_yield(bool wait_edge)
     }
     uint64_t edges = nw_clock_edges(&nw_game.clock);
     if (wait_edge) {
+#ifdef NW_SWITCH
+        uint64_t t0 = SDL_GetTicksNS();
         edges = nw_clock_wait(&nw_game.clock, edges, -1);
+        __atomic_fetch_add(&nw_game_waited_ns, SDL_GetTicksNS() - t0, __ATOMIC_RELAXED);
+#else
+        edges = nw_clock_wait(&nw_game.clock, edges, -1);
+#endif
         if (SDL_GetAtomicInt(&nw_game.stop)) {
             nw_game_park(NW_GAME_PARKED);
         }
@@ -257,7 +280,28 @@ void nw_game_fatal(const char *message)
     nw_game_park(NW_GAME_FATAL);
 }
 
+#ifdef NW_SWITCH
+/* The longest gap between two of the game's swaps since the overlay last took it: a hitch of a fraction of a second
+ * hides in the per-second rates. */
+static uint64_t nw_game_last_swap_ns, nw_game_worst_ns;
+
+uint64_t nw_game_worst_gap_ns(void)
+{
+    return __atomic_exchange_n(&nw_game_worst_ns, 0, __ATOMIC_RELAXED);
+}
+#endif
+
 void nw_game_swap(void)
 {
     SDL_AddAtomicInt(&nw_game.swaps, 1);
+#ifdef NW_SWITCH
+    uint64_t now = SDL_GetTicksNS();
+    if (nw_game_last_swap_ns) {
+        uint64_t gap = now - nw_game_last_swap_ns;
+        if (gap > __atomic_load_n(&nw_game_worst_ns, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&nw_game_worst_ns, gap, __ATOMIC_RELAXED);
+        }
+    }
+    nw_game_last_swap_ns = now;
+#endif
 }

@@ -127,6 +127,32 @@ typedef struct NwVuGem {
 void nw_vu_gem(NwVuProgram program, const NwVuGem *g);
 /* Returns the passes its alpha test draws the triangles in. */
 uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2]);
+#ifdef NW_SWITCH
+/* Debug > Fast shaders (on by default), and the draws that took FAST out of all since the last call. */
+bool *nw_vu_fast_toggle(void);
+void nw_vu_fast_take(uint64_t *fast, uint64_t *draws);
+/* The overlay's CPU time in nw_vu_use and nw_vu_pass (the uniforms and GL state a draw sets), taken. */
+void nw_vu_cpu_timing(bool on);
+uint64_t nw_vu_cpu_take(void);
+/* Unit 2 back to its textures' own sampling (the present reads it). */
+void nw_vu_surf_sampler_reset(void);
+const char *nw_vu_program_name(unsigned program);
+/* The last nw_vu_use's draw, for the overlay's list of the GPU's costliest commands. */
+enum {
+    NW_VU_INFO_FAST = 1,
+    NW_VU_INFO_TEX = 2,
+    NW_VU_INFO_BLEND = 4,
+    NW_VU_INFO_GS = 8, /* the GS blend, on a frame copy */
+    NW_VU_INFO_ATEST = 16,
+    NW_VU_INFO_ZCLUT = 32,
+    NW_VU_INFO_SURF = 64, /* the texture is a surface */
+};
+typedef struct NwVuDrawInfo {
+    uint8_t program; /* NW_VU_PROGRAMS: no nw_vu_use */
+    uint8_t flags;
+} NwVuDrawInfo;
+extern NwVuDrawInfo nw_vu_last;
+#endif
 /* Whether the target keeps the alpha the passes write (a PSMCT24 frame does not). */
 void nw_vu_alpha_writes(bool on);
 void nw_vu_filter(NwTexFilter filter);

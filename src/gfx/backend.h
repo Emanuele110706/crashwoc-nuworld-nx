@@ -25,6 +25,35 @@ int nw_backend_scale(void);
 int nw_backend_msaa(void);
 /* now >= 0 (clock edges) blends the newest packet from the one before; NULL before the first packet. */
 const NwPacket *nw_backend_frame(int width, int height, double now);
+#ifdef NW_SWITCH
+/* The performance overlay (main.c): what the backend did since the last call. */
+typedef struct NwBackendPerf {
+    uint64_t runs;   /* packets drawn */
+    uint64_t draws;  /* draw commands in them */
+    double gpu_ms;   /* the GPU's time for one frame (sampled), < 0 before a sample */
+    /* The CPU's time a frame in nw_backend_frame's phases: blending two packets (interpolation), the game's uploads
+     * (meshes, textures), handing the commands to the driver, and the rest (showing the picture). */
+    double interp_ms, upload_ms, commands_ms, other_ms;
+    /* Parts of them: the frame's buffers (start of the commands), clearing the window and showing the picture. */
+    double buffers_ms, clear_ms, present_ms;
+    /* Whole-target copies a packet (draws that read their own target) and the millions of pixels in them. */
+    double copies, copy_mpix;
+    /* Debug > Fast shaders, and the share of draws that took them. */
+    bool fast_on;
+    double fast_pct;
+    /* The GPU's time by part on sampled frames ("draw 12.1, ..."), the pixels drawn a frame (< 0 before a sample),
+     * the picture's size and the internal scale. */
+    char parts[192];
+    char top[400]; /* the costliest commands, a line each */
+    /* CPU a frame in the commands: the draw calls, and the state set for them (nw_vu_use, nw_vu_pass). */
+    double cpu_draw_ms, cpu_state_ms;
+    double pixels;
+    int pic_w, pic_h, scale;
+} NwBackendPerf;
+/* Timing on the GPU only while on (a query every few frames). */
+void nw_backend_perf_enable(bool on);
+void nw_backend_perf_take(NwBackendPerf *out);
+#endif
 /* The back buffer at the scale, without the overlay; false with SDL's error. */
 bool nw_backend_save(const char *path);
 

@@ -161,6 +161,9 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glBindBuffer, (GLenum target, GLuint buffer)) \
     X(void, glBufferData, (GLenum target, GLsizeiptr size, const void *data, GLenum usage)) \
     X(void, glTexBuffer, (GLenum target, GLenum internalformat, GLuint buffer)) \
+    X(void, glGenSamplers, (GLsizei n, GLuint *samplers)) \
+    X(void, glBindSampler, (GLuint unit, GLuint sampler)) \
+    X(void, glSamplerParameteri, (GLuint sampler, GLenum pname, GLint param)) \
     X(void, glGenVertexArrays, (GLsizei n, GLuint *arrays)) \
     X(void, glDeleteVertexArrays, (GLsizei n, const GLuint *arrays)) \
     X(void, glBindVertexArray, (GLuint array)) \
@@ -212,7 +215,13 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glFramebufferRenderbuffer, \
         (GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer)) \
     X(void, glBlitFramebuffer, (GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, \
-        GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter))
+        GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)) \
+    X(void, glGenQueries, (GLsizei n, GLuint *ids)) \
+    X(void, glBeginQuery, (GLenum target, GLuint id)) \
+    X(void, glEndQuery, (GLenum target)) \
+    X(void, glGetQueryObjectuiv, (GLuint id, GLenum pname, GLuint *params)) \
+    X(void, glGetQueryObjectui64v, (GLuint id, GLenum pname, uint64_t *params)) \
+    X(void, glQueryCounter, (GLuint id, GLenum target))
 
 #define NW_GL_DECLARE(ret, name, params) \
     typedef ret (NW_GLAPI *PFN_nw_##name) params; \
@@ -255,6 +264,9 @@ NW_GL_FUNCTIONS(NW_GL_DECLARE)
 #define glBindBuffer nw_glBindBuffer
 #define glBufferData nw_glBufferData
 #define glTexBuffer nw_glTexBuffer
+#define glGenSamplers nw_glGenSamplers
+#define glBindSampler nw_glBindSampler
+#define glSamplerParameteri nw_glSamplerParameteri
 #define glGenVertexArrays nw_glGenVertexArrays
 #define glDeleteVertexArrays nw_glDeleteVertexArrays
 #define glBindVertexArray nw_glBindVertexArray
@@ -302,6 +314,17 @@ NW_GL_FUNCTIONS(NW_GL_DECLARE)
 #define glRenderbufferStorageMultisample nw_glRenderbufferStorageMultisample
 #define glFramebufferRenderbuffer nw_glFramebufferRenderbuffer
 #define glBlitFramebuffer nw_glBlitFramebuffer
+#define glGenQueries nw_glGenQueries
+#define glBeginQuery nw_glBeginQuery
+#define glEndQuery nw_glEndQuery
+#define glGetQueryObjectuiv nw_glGetQueryObjectuiv
+#define glGetQueryObjectui64v nw_glGetQueryObjectui64v
+#define glQueryCounter nw_glQueryCounter
+#define GL_TIME_ELAPSED 0x88BF
+#define GL_TIMESTAMP 0x8E28
+#define GL_SAMPLES_PASSED 0x8914
+#define GL_QUERY_RESULT 0x8866
+#define GL_QUERY_RESULT_AVAILABLE 0x8867
 
 /* Needs a current GL context. */
 bool nw_gl_load(void);

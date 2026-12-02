@@ -40,8 +40,8 @@ NuWorld, which runs the game's own code rebuilt from the
 
 ## Performance
 
-- 60 fps in nearly every level with the overclock (CPU 1785 MHz, GPU 921 MHz, set with sys-clk).
-- Crash and Burn runs at about 40 fps.
+- The whole game plays with the CPU at 1683 MHz (set with sys-clk), GPU and memory at their stock clocks: 60 fps in nearly every level, about 50 in the busiest (Crash and Burn, Compactor Reactor).
+- Work on the game thread's speed goes on, to need less of an overclock (or none) in later versions.
 - Saves and settings work. L3 + R3 opens the settings menu, with a cursor driven by the Joy-Con.
 - Tested on a Switch 1 with the PAL v2.01 Platinum disc.
 
@@ -70,7 +70,7 @@ them this port would not exist. If you enjoy it, support them: star the
 [Discord](https://discord.gg/kmCPpW4KvJ). Problems with the PC version go to them.
 Problems with the Switch version go to [this repository's issues](https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues).
 
-**Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)), built together with
+**Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Labs](https://github.com/UluP-Labs)), built together with
 Claude (Anthropic's AI) and tested on a real Switch.
 
 The documentation of the PC version is kept in [docs/pc.md](docs/pc.md). Third party credits are listed there too.

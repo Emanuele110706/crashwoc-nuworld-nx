@@ -41,6 +41,14 @@ uint64_t nw_game_wait_edge(uint64_t seen, int32_t timeout_ms);
 /* For a thread that only watches the game: it never steps the clock. */
 uint64_t nw_game_watch_edge(uint64_t seen, int32_t timeout_ms);
 uint64_t nw_game_swaps(void);
+#ifdef NW_SWITCH
+/* Nanoseconds the game thread has spent waiting for vblanks since it started (the performance overlay). */
+uint64_t nw_game_wait_ns(void);
+#ifdef NW_SWITCH
+/* The longest gap between two game swaps since the last call (ns), for the performance overlay. */
+uint64_t nw_game_worst_gap_ns(void);
+#endif
+#endif
 /* Parks the running EE thread at its next yield point, without waiting. */
 void nw_game_request_stop(void);
 NwGameState nw_game_stop(uint32_t timeout_ms);

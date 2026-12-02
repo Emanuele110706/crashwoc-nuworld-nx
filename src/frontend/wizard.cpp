@@ -214,7 +214,7 @@ static void nw_wizard_switch_notes(void)
     ImGui::TextWrapped("L3 + R3 open and close the debug menu (settings, level select, N. Hanced Movement). In the "
                        "menu: left stick moves the cursor, A clicks, right stick scrolls, B closes it.");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-    ImGui::TextWrapped("Unofficial Switch port by UluP Studio (ulupstudio.com). NuWorld is made by denzi and its "
+    ImGui::TextWrapped("Unofficial Switch port by UluP Labs (github.com/UluP-Labs). NuWorld is made by denzi and its "
                        "contributors: support them at github.com/denzi-gh/crashwoc-nuworld.");
     ImGui::PopStyleColor();
 }
