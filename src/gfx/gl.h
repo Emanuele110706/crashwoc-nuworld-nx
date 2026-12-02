@@ -161,6 +161,9 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glBindBuffer, (GLenum target, GLuint buffer)) \
     X(void, glBufferData, (GLenum target, GLsizeiptr size, const void *data, GLenum usage)) \
     X(void, glTexBuffer, (GLenum target, GLenum internalformat, GLuint buffer)) \
+    X(void, glGenSamplers, (GLsizei n, GLuint *samplers)) \
+    X(void, glBindSampler, (GLuint unit, GLuint sampler)) \
+    X(void, glSamplerParameteri, (GLuint sampler, GLenum pname, GLint param)) \
     X(void, glGenVertexArrays, (GLsizei n, GLuint *arrays)) \
     X(void, glDeleteVertexArrays, (GLsizei n, const GLuint *arrays)) \
     X(void, glBindVertexArray, (GLuint array)) \
@@ -261,6 +264,9 @@ NW_GL_FUNCTIONS(NW_GL_DECLARE)
 #define glBindBuffer nw_glBindBuffer
 #define glBufferData nw_glBufferData
 #define glTexBuffer nw_glTexBuffer
+#define glGenSamplers nw_glGenSamplers
+#define glBindSampler nw_glBindSampler
+#define glSamplerParameteri nw_glSamplerParameteri
 #define glGenVertexArrays nw_glGenVertexArrays
 #define glDeleteVertexArrays nw_glDeleteVertexArrays
 #define glBindVertexArray nw_glBindVertexArray

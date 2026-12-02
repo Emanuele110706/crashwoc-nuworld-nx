@@ -289,10 +289,10 @@ static void nw_be_tl_take(char *out, size_t size, char *top, size_t topsize, dou
             SDL_snprintf(px, sizeof(px), "%.0fk", (double)nw_be_tl.c_px[best] / 1000.0);
         }
         len += (size_t)SDL_snprintf(
-            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s %.2f ms %s px", k ? "\n  " : "  ",
+            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s%s %.2f ms %s px", k ? "\n  " : "  ",
             best, part <= NW_CMD_WAVES ? nw_be_cmd_names[part] : "?",
             in.program < NW_VU_PROGRAMS ? nw_vu_program_name(in.program) : "", in.flags & NW_VU_INFO_FAST ? " fast" : "",
-            in.flags & NW_VU_INFO_TEX ? " tex" : "", in.flags & NW_VU_INFO_BLEND ? " blend" : "",
+            in.flags & NW_VU_INFO_TEX ? " tex" : "", in.flags & NW_VU_INFO_SURF ? " surf" : "", in.flags & NW_VU_INFO_BLEND ? " blend" : "",
             in.flags & NW_VU_INFO_GS ? " gs" : "", in.flags & NW_VU_INFO_ATEST ? " atest" : "",
             in.flags & NW_VU_INFO_ZCLUT ? " zclut" : "", nw_be_tl.t_part[best] & NW_BE_PART_OFF ? " (other target)" : "",
             (double)nw_be_tl.t_ns[best] * tick_ms, px);
@@ -1969,6 +1969,9 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
 {
     int n = back->n, level = 0;
     nw_be_resolve(back);
+#ifdef NW_SWITCH
+    nw_vu_surf_sampler_reset();
+#endif
     while (level < 12 && (bw * n) >> (level + 1) >= w && (bh * n) >> (level + 1) >= h) {
         level++;
     }

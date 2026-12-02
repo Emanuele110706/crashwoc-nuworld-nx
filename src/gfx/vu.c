@@ -390,7 +390,7 @@ static const char nw_vu_fs[] =
     "#if PROGRAM == PTL\n"
     "    return p & (n - 1);\n"
     "#else\n"
-    "    return p >= 0 ? p % n : n - 1 - (-1 - p) % n;\n"
+    "    return (n & (n - 1)) == 0 ? p & (n - 1) : p >= 0 ? p % n : n - 1 - (-1 - p) % n;\n"
     "#endif\n"
     "}\n"
     "vec4 texel(ivec2 p, int lod)\n"
@@ -512,7 +512,13 @@ static const char nw_vu_fs[] =
      * with nothing else in it (the whole one holds every path's registers, which slows every pixel). */
     "#if FAST\n"
     "    if (u_texmode.x != 0) {\n"
+    "#if PARTICLE\n"
     "        vec4 t = floor(texture(u_hw, st) * 255.0 + 0.5);\n"
+    "#else\n"
+    /* A surface (3) by the sampler nw_vu_use binds to unit 2 with the GS filter and CLAMP, a filtered one (5)
+     * by its own: the GS's taps at level 0 (a surface has no others), as sample_gs takes them. */
+    "        vec4 t = u_texmode.x >= 3 ? filtered(st) : floor(texture(u_hw, st) * 255.0 + 0.5);\n"
+    "#endif\n"
     "        c.rgb = min(floor(c.rgb * t.rgb / 128.0), 255.0);\n"
     "        c.a = u_tcc != 0 ? min(floor(c.a * t.a / 128.0), 255.0) : c.a;\n"
     "    }\n"
@@ -1009,7 +1015,46 @@ static bool nw_vu_fast(NwVuProgram program, const NwVuMaterial *m)
     if (!m->tex || !m->tex->index) {
         return true;
     }
-    return !m->tex->surface && m->tex->hw && nw_vu_filter_mode != NW_FILTER_NEAREST;
+    if (m->tex->surface) {
+        /* sample_gs on a surface: level 0, bilinear by MMAG when magnified, by MMIN (1, 4, 5) when not; FAST when
+         * the two agree, as one GL filter does then. */
+        bool mag = m->state.mmag == 1, min = m->state.mmin == 1 || m->state.mmin >= 4;
+        return m->tex->filtered || mag == min;
+    }
+    return m->tex->hw && nw_vu_filter_mode != NW_FILTER_NEAREST;
+}
+
+/* Unit 2's sampler for a FAST draw on a surface: GS filter and CLAMP; 0 (the texture's own) for every other. */
+static GLuint nw_vu_surf_samplers[8], nw_vu_surf_bound;
+
+static void nw_vu_surf_sampler(bool fast, const NwVuMaterial *m)
+{
+    GLuint want = 0;
+    if (fast && m->tex && m->tex->index && m->tex->surface && !m->tex->filtered) {
+        unsigned i = (m->state.mmag == 1) | (m->state.wms == 1) << 1 | (m->state.wmt == 1) << 2;
+        if (!nw_vu_surf_samplers[i]) {
+            glGenSamplers(1, &nw_vu_surf_samplers[i]);
+            GLuint s = nw_vu_surf_samplers[i];
+            GLint f = i & 1 ? GL_LINEAR : GL_NEAREST;
+            glSamplerParameteri(s, GL_TEXTURE_MIN_FILTER, f);
+            glSamplerParameteri(s, GL_TEXTURE_MAG_FILTER, f);
+            glSamplerParameteri(s, GL_TEXTURE_WRAP_S, i & 2 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            glSamplerParameteri(s, GL_TEXTURE_WRAP_T, i & 4 ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+        }
+        want = nw_vu_surf_samplers[i];
+    }
+    if (want != nw_vu_surf_bound) {
+        glBindSampler(2, want);
+        nw_vu_surf_bound = want;
+    }
+}
+
+void nw_vu_surf_sampler_reset(void)
+{
+    if (nw_vu_surf_bound) {
+        glBindSampler(2, 0);
+        nw_vu_surf_bound = 0;
+    }
 }
 
 bool *nw_vu_fast_toggle(void)
@@ -1050,7 +1095,8 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
     nw_vu_last.flags = (uint8_t)((fast ? NW_VU_INFO_FAST : 0) |
                                  (m->tex && m->tex->index ? NW_VU_INFO_TEX : 0) |
                                  (m->state.abe ? NW_VU_INFO_BLEND : 0) | (m->state.abe && m->dst ? NW_VU_INFO_GS : 0) |
-                                 (m->state.ate ? NW_VU_INFO_ATEST : 0) | (m->zclut ? NW_VU_INFO_ZCLUT : 0));
+                                 (m->state.ate ? NW_VU_INFO_ATEST : 0) | (m->zclut ? NW_VU_INFO_ZCLUT : 0) |
+                                 (m->tex && m->tex->index && m->tex->surface ? NW_VU_INFO_SURF : 0));
 #endif
     glUseProgram(nw_vu[program].prog);
     glUniformMatrix4fv(nw_vu[program].lv, 1, GL_FALSE, o->lv);
@@ -1137,6 +1183,9 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
         glBindTexture(GL_TEXTURE_2D, m->tex->index);
     }
     nw_vu_hw_bind(program, textured && !zonly && !m->tex->surface ? m->tex : NULL, &m->state);
+#ifdef NW_SWITCH
+    nw_vu_surf_sampler(fast, m);
+#endif
     return nw_mtl_passes(&m->state, pass);
 }
 

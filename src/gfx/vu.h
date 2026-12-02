@@ -133,6 +133,8 @@ bool *nw_vu_fast_toggle(void);
 void nw_vu_fast_take(uint64_t *fast, uint64_t *draws);
 /* Debug GPU tests: 0 the FAST draws untextured, 1 GL's blend off. */
 bool *nw_vu_test_toggle(int which);
+/* Unit 2 back to its textures' own sampling (the present reads it). */
+void nw_vu_surf_sampler_reset(void);
 const char *nw_vu_program_name(unsigned program);
 /* The last nw_vu_use's draw, for the overlay's list of the GPU's costliest commands. */
 enum {
@@ -142,6 +144,7 @@ enum {
     NW_VU_INFO_GS = 8, /* the GS blend, on a frame copy */
     NW_VU_INFO_ATEST = 16,
     NW_VU_INFO_ZCLUT = 32,
+    NW_VU_INFO_SURF = 64, /* the texture is a surface */
 };
 typedef struct NwVuDrawInfo {
     uint8_t program; /* NW_VU_PROGRAMS: no nw_vu_use */
