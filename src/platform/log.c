@@ -322,8 +322,13 @@ static void SDLCALL nw_log_output(void *user, int category, SDL_LogPriority prio
             SDL_WriteIO(nw_log.file, line, (size_t)n);
             SDL_FlushIO(nw_log.file);
 #ifdef __SWITCH__
-            if (nw_log.fp) {
+            /* An fsync costs the SD card milliseconds: warnings and errors at once, the rest at most once a second
+             * (a burst, as when a level loads, shares one). */
+            static uint64_t synced;
+            uint64_t now = SDL_GetTicks();
+            if (nw_log.fp && (priority >= SDL_LOG_PRIORITY_WARN || now - synced >= 1000)) {
                 fsync(fileno(nw_log.fp));
+                synced = now;
             }
 #endif
         }
