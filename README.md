@@ -40,7 +40,8 @@ NuWorld, which runs the game's own code rebuilt from the
 
 ## Performance
 
-- The whole game plays with the CPU at 1581 MHz (set with sys-clk) and the GPU at its stock clock: 60 fps in nearly every level, about 50 in the busiest (Crash and Burn, Compactor Reactor).
+- The whole game plays with the CPU at 1683 MHz (set with sys-clk), GPU and memory at their stock clocks: 60 fps in nearly every level, about 50 in the busiest (Crash and Burn, Compactor Reactor).
+- Work on the game thread's speed goes on, to need less of an overclock (or none) in later versions.
 - Saves and settings work. L3 + R3 opens the settings menu, with a cursor driven by the Joy-Con.
 - Tested on a Switch 1 with the PAL v2.01 Platinum disc.
 
