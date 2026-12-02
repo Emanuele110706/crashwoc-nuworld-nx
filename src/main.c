@@ -1195,6 +1195,7 @@ static struct {
     uint64_t since, logged;
     uint64_t frames, draw_ns, swap_ns;
     uint64_t swaps0, wait0;
+    uint64_t last_t2, worst_frame_ns; /* the longest frame of the main thread in this second */
 } nw_perf;
 
 static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
@@ -1217,6 +1218,10 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
         return;
     }
     nw_perf.frames++;
+    if (nw_perf.last_t2 && t2 - nw_perf.last_t2 > nw_perf.worst_frame_ns) {
+        nw_perf.worst_frame_ns = t2 - nw_perf.last_t2;
+    }
+    nw_perf.last_t2 = t2;
     nw_perf.draw_ns += t1 - t0;
     nw_perf.swap_ns += t2 - t1;
     uint64_t span = t2 - nw_perf.since;
@@ -1237,6 +1242,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
     char text[1536];
     SDL_snprintf(text, sizeof(text),
                  "%.0f fps (new pictures %.0f/s, game %.0f/s)\n"
+                 "worst in this second: frame %.0f ms, game step %.0f ms\n"
                  "main thread: draw %.1f ms + swap %.1f ms\n"
                  "  draw: blend %.1f, uploads %.1f, commands %.1f, other %.1f\n"
                  "  buffers %.1f, clear %.1f, present %.1f\n"
@@ -1249,6 +1255,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  "picture %dx%d x%d, pixels drawn %.2f M (%.1fx)\n"
                  "costliest commands:\n%s%s",
                  (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
+                 (double)nw_perf.worst_frame_ns / 1e6, (double)nw_game_worst_gap_ns() / 1e6,
                  (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
                  (double)nw_perf.swap_ns / 1e6 / (double)nw_perf.frames, be.interp_ms, be.upload_ms, be.commands_ms,
                  be.other_ms, be.buffers_ms, be.clear_ms, be.present_ms, be.cpu_draw_ms, be.cpu_state_ms,
@@ -1271,7 +1278,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
         nw_log_info(NW_LOG_GL, "perf: %s", text);
     }
     nw_perf.since = t2;
-    nw_perf.frames = nw_perf.draw_ns = nw_perf.swap_ns = 0;
+    nw_perf.frames = nw_perf.draw_ns = nw_perf.swap_ns = nw_perf.worst_frame_ns = 0;
     nw_perf.swaps0 = swaps;
     nw_perf.wait0 = wait;
 }

@@ -280,7 +280,28 @@ void nw_game_fatal(const char *message)
     nw_game_park(NW_GAME_FATAL);
 }
 
+#ifdef NW_SWITCH
+/* The longest gap between two of the game's swaps since the overlay last took it: a hitch of a fraction of a second
+ * hides in the per-second rates. */
+static uint64_t nw_game_last_swap_ns, nw_game_worst_ns;
+
+uint64_t nw_game_worst_gap_ns(void)
+{
+    return __atomic_exchange_n(&nw_game_worst_ns, 0, __ATOMIC_RELAXED);
+}
+#endif
+
 void nw_game_swap(void)
 {
     SDL_AddAtomicInt(&nw_game.swaps, 1);
+#ifdef NW_SWITCH
+    uint64_t now = SDL_GetTicksNS();
+    if (nw_game_last_swap_ns) {
+        uint64_t gap = now - nw_game_last_swap_ns;
+        if (gap > __atomic_load_n(&nw_game_worst_ns, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&nw_game_worst_ns, gap, __ATOMIC_RELAXED);
+        }
+    }
+    nw_game_last_swap_ns = now;
+#endif
 }
