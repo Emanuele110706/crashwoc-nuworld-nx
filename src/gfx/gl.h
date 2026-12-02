@@ -217,7 +217,8 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glBeginQuery, (GLenum target, GLuint id)) \
     X(void, glEndQuery, (GLenum target)) \
     X(void, glGetQueryObjectuiv, (GLuint id, GLenum pname, GLuint *params)) \
-    X(void, glGetQueryObjectui64v, (GLuint id, GLenum pname, uint64_t *params))
+    X(void, glGetQueryObjectui64v, (GLuint id, GLenum pname, uint64_t *params)) \
+    X(void, glQueryCounter, (GLuint id, GLenum target))
 
 #define NW_GL_DECLARE(ret, name, params) \
     typedef ret (NW_GLAPI *PFN_nw_##name) params; \
@@ -312,7 +313,10 @@ NW_GL_FUNCTIONS(NW_GL_DECLARE)
 #define glEndQuery nw_glEndQuery
 #define glGetQueryObjectuiv nw_glGetQueryObjectuiv
 #define glGetQueryObjectui64v nw_glGetQueryObjectui64v
+#define glQueryCounter nw_glQueryCounter
 #define GL_TIME_ELAPSED 0x88BF
+#define GL_TIMESTAMP 0x8E28
+#define GL_SAMPLES_PASSED 0x8914
 #define GL_QUERY_RESULT 0x8866
 #define GL_QUERY_RESULT_AVAILABLE 0x8867
 

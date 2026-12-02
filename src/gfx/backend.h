@@ -41,6 +41,11 @@ typedef struct NwBackendPerf {
     /* Debug > Fast shaders, and the share of draws that took them. */
     bool fast_on;
     double fast_pct;
+    /* The GPU's time by part on sampled frames ("draw 12.1, ..."), the pixels drawn a frame (< 0 before a sample),
+     * the picture's size and the internal scale. */
+    char parts[192];
+    double pixels;
+    int pic_w, pic_h, scale;
 } NwBackendPerf;
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);
