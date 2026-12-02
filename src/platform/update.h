@@ -6,7 +6,12 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef NW_SWITCH
+/* The port's own releases, tagged switch-vX.Y; the build's version is NW_PORT_VERSION (cmake/switch.cmake). */
+#define NW_UPDATE_REPO "UluP-Labs/crashwoc-nuworld-nx"
+#else
 #define NW_UPDATE_REPO "denzi-gh/crashwoc-nuworld"
+#endif
 #define NW_UPDATE_STAGE ".update"
 #define NW_UPDATE_JOURNAL "replaced.txt"
 #define NW_UPDATE_OLD ".old"
@@ -26,6 +31,10 @@ void nw_update_open(void);
 bool nw_update_poll(SDL_Window *window);
 
 void nw_update_args(int argc, char **argv);
+#ifdef NW_SWITCH
+/* Main thread: true once after the player confirmed the update in the title menu; tag is the release found. */
+bool nw_update_take_install(char *tag, size_t cap);
+#endif
 bool nw_update_installs(void);
 void nw_update_install(void);
 void nw_update_cleanup(const char *base);

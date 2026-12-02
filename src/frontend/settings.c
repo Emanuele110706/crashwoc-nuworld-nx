@@ -376,8 +376,15 @@ static const NwSettingKey nw_settings_keys[] = {
       .help = "0-100, cutscene and hint voices" },
     { .table = "discord", .name = "enabled", .kind = NW_SETTING_BOOL, NW_FIELD(discord),
       .help = "true: level, warp room or menu on your Discord profile" },
+#ifdef NW_SWITCH
+    { .table = "updates", .name = "check", .kind = NW_SETTING_BOOL, NW_FIELD(updates),
+      .help = "true: checks GitHub for a newer Switch port at start, shown in the title menu (the first-start question sets it)" },
+    { .table = "updates", .name = "asked", .kind = NW_SETTING_BOOL, NW_FIELD(updates_asked),
+      .help = "true: the question at the first start was answered; false asks again, and nothing goes online" },
+#else
     { .table = "updates", .name = "check", .kind = NW_SETTING_BOOL, NW_FIELD(updates),
       .help = "true: checks GitHub for a newer NuWorld at start, shown in the title menu" },
+#endif
     { .table = "log", .name = "level", .kind = NW_SETTING_TEXT, NW_FIELD(log), .parse = nw_settings_log_parse,
       .format = nw_settings_log_format,
       .help = "nuworld.log level: trace, debug, info, warn or error, then per-area overrides, e.g. "
@@ -429,7 +436,12 @@ void nw_settings_defaults(NwSettings *s)
     s->master_volume = 100;
     s->voice_volume = 100;
     s->discord = true;
+#ifdef NW_SWITCH
+    s->updates = false; /* the console goes online only when asked and allowed */
+    s->updates_asked = false;
+#else
     s->updates = true;
+#endif
     SDL_zero(s->log);
     SDL_strlcpy(s->log, "info", sizeof(s->log));
     s->gl_debug = false;

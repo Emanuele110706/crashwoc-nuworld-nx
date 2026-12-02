@@ -2,6 +2,9 @@
 
 #include "platform/http.h"
 #include "platform/log.h"
+#ifdef NW_SWITCH
+#include "platform/switch/update_nx.h"
+#endif
 
 #define NW_UPDATE_TIMEOUT_MS 10000
 #define NW_UPDATE_OPEN 1
@@ -16,6 +19,11 @@ static char nw_update_build[32], nw_update_found[32]; /* found is written before
 
 static bool nw_update_numbers(const char *s, int v[3])
 {
+#ifdef NW_SWITCH
+    if (SDL_strncmp(s, "switch-", 7) == 0) {
+        s += 7; /* the port's tags are switch-v1.2 */
+    }
+#endif
     s += *s == 'v';
     v[0] = v[1] = v[2] = 0;
     for (int i = 0; i < 3; i++) {
@@ -107,6 +115,9 @@ static int SDLCALL nw_update_run(void *unused)
 
 static bool nw_update_writable(void)
 {
+#ifdef NW_SWITCH
+    return nw_nxup_can_install(); /* the updater is this program: it needs a key and to know where NuWorld.nro is */
+#else
     const char *base = SDL_GetBasePath();
     char *updater = NULL, *probe = NULL;
     bool ok = base && SDL_asprintf(&updater, "%s" NW_UPDATE_UPDATER, base) >= 0 &&
@@ -115,6 +126,7 @@ static bool nw_update_writable(void)
     SDL_free(updater);
     SDL_free(probe);
     return ok;
+#endif
 }
 
 void nw_update_enable(bool on, const char *version)
@@ -125,7 +137,11 @@ void nw_update_enable(bool on, const char *version)
     }
     SDL_SetAtomicInt(&nw_update_updater, nw_update_writable());
     SDL_strlcpy(nw_update_build, version, sizeof(nw_update_build));
+#ifdef NW_SWITCH
+    SDL_Thread *thread = nw_nxup_thread(nw_update_run, "update", NULL); /* TLS wants more stack than the default */
+#else
     SDL_Thread *thread = SDL_CreateThread(nw_update_run, "update", NULL);
+#endif
     if (!thread) {
         nw_log_info(NW_LOG_NET, "update: %s", SDL_GetError());
         SDL_SetAtomicInt(&nw_update_state, NW_UPDATE_NONE);
@@ -148,6 +164,9 @@ void nw_update_args(int argc, char **argv)
 {
     nw_update_argc = argc;
     nw_update_argv = argv;
+#ifdef NW_SWITCH
+    nw_nxup_args(argc, argv);
+#endif
 }
 
 bool nw_update_installs(void)
@@ -160,6 +179,25 @@ void nw_update_install(void)
     SDL_SetAtomicInt(&nw_update_wanted, NW_UPDATE_INSTALL);
 }
 
+#ifdef NW_SWITCH
+/* The Switch has no second program to run and no browser: the update is src/platform/switch/update_nx.c, started by
+ * the main loop (nw_update_take_install). */
+bool nw_update_take_install(char *tag, size_t cap)
+{
+    if (!SDL_GetAtomicInt(&nw_update_wanted) || !nw_update_available()) {
+        return false;
+    }
+    SDL_SetAtomicInt(&nw_update_wanted, 0); /* a build without a key asks to open a page: the panel says why not */
+    SDL_strlcpy(tag, nw_update_found, cap);
+    return true;
+}
+
+bool nw_update_poll(SDL_Window *window)
+{
+    (void)window;
+    return false;
+}
+#else
 static bool nw_update_launch(void)
 {
     static SDL_Process *process;
@@ -193,6 +231,7 @@ static bool nw_update_launch(void)
     SDL_free(args);
     return ok;
 }
+#endif
 
 void nw_update_cleanup(const char *base)
 {
@@ -230,6 +269,7 @@ void nw_update_cleanup(const char *base)
     SDL_free(left);
 }
 
+#ifndef NW_SWITCH
 bool nw_update_poll(SDL_Window *window)
 {
     int wanted = SDL_SetAtomicInt(&nw_update_wanted, 0);
@@ -250,3 +290,4 @@ bool nw_update_poll(SDL_Window *window)
     }
     return false;
 }
+#endif

@@ -52,6 +52,9 @@ typedef struct NwSettings {
     int voice_volume;
     bool discord;
     bool updates;
+#ifdef NW_SWITCH
+    bool updates_asked; /* the first-start question was answered; until then nothing goes online */
+#endif
     char log[64];
     bool gl_debug;
     bool minidump;
