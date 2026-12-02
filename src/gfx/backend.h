@@ -45,6 +45,8 @@ typedef struct NwBackendPerf {
      * the picture's size and the internal scale. */
     char parts[192];
     char top[400]; /* the costliest commands, a line each */
+    /* CPU a frame in the commands: the draw calls, and the state set for them (nw_vu_use, nw_vu_pass). */
+    double cpu_draw_ms, cpu_state_ms;
     double pixels;
     int pic_w, pic_h, scale;
 } NwBackendPerf;

@@ -21,6 +21,43 @@
 #define NW_BE_SILHOUETTES 64
 #define NW_BE_SILHOUETTE_SIZES 4
 
+#ifdef NW_SWITCH
+/* The overlay's CPU split of the commands: time in the GL draw calls (where Mesa validates the state the calls
+ * before them set), the rest being the state itself (nw_vu_use/nw_vu_pass, timed in vu.c) and the backend's own. */
+static bool nw_be_cpu_timing;
+static uint64_t nw_be_cpu_draw_ns;
+static void nw_be_draw_elements(GLenum mode, GLsizei count, GLenum type, const void *indices)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawElements(mode, count, type, indices);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+static void nw_be_draw_arrays(GLenum mode, GLint first, GLsizei count)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawArrays(mode, first, count);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+static void nw_be_draw_arrays_instanced(GLenum mode, GLint first, GLsizei count, GLsizei instances)
+{
+    uint64_t t0 = nw_be_cpu_timing ? SDL_GetTicksNS() : 0;
+    nw_glDrawArraysInstanced(mode, first, count, instances);
+    if (nw_be_cpu_timing) {
+        nw_be_cpu_draw_ns += SDL_GetTicksNS() - t0;
+    }
+}
+#undef glDrawElements
+#undef glDrawArrays
+#undef glDrawArraysInstanced
+#define glDrawElements nw_be_draw_elements
+#define glDrawArrays nw_be_draw_arrays
+#define glDrawArraysInstanced nw_be_draw_arrays_instanced
+#endif
+
 /* A GS surface as a power-of-two texture at scale n, GS row y at rows from n * (th - 1 - y). */
 typedef struct NwBeSurf {
     int32_t addr; /* NW_SURF_BACK, NW_SURF_FRONT, a GS address, 0 for the targets the port does not draw */
@@ -332,6 +369,8 @@ static bool nw_be_perf_copy(int w, int h)
 void nw_backend_perf_enable(bool on)
 {
     nw_be_perf.on = on;
+    nw_be_cpu_timing = on;
+    nw_vu_cpu_timing(on);
 }
 
 void nw_backend_perf_take(NwBackendPerf *out)
@@ -350,6 +389,10 @@ void nw_backend_perf_take(NwBackendPerf *out)
     nw_vu_fast_take(&fast, &all);
     out->fast_pct = all ? 100.0 * (double)fast / (double)all : 0.0;
     out->fast_on = *nw_vu_fast_toggle();
+    double fr = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
+    out->cpu_draw_ms = (double)nw_be_cpu_draw_ns / fr;
+    out->cpu_state_ms = (double)nw_vu_cpu_take() / fr;
+    nw_be_cpu_draw_ns = 0;
     nw_be_tl_take(out->parts, sizeof(out->parts), out->top, sizeof(out->top), &out->pixels);
     out->pic_w = nw_be.shown_w;
     out->pic_h = nw_be.shown_h;

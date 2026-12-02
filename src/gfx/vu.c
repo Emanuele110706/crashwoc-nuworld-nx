@@ -733,6 +733,8 @@ static int nw_vu_variant; /* the one nw_vu_shader and nw_vu_link make */
 static bool nw_vu_fast_on = true;
 static uint64_t nw_vu_fast_draws, nw_vu_draws;
 static bool nw_vu_test_notex, nw_vu_test_noblend;
+static bool nw_vu_timing;
+static uint64_t nw_vu_cpu_ns;
 NwVuDrawInfo nw_vu_last;
 #endif
 static NwTexFilter nw_vu_filter_mode;
@@ -1062,6 +1064,18 @@ bool *nw_vu_fast_toggle(void)
     return &nw_vu_fast_on;
 }
 
+void nw_vu_cpu_timing(bool on)
+{
+    nw_vu_timing = on;
+}
+
+uint64_t nw_vu_cpu_take(void)
+{
+    uint64_t ns = nw_vu_cpu_ns;
+    nw_vu_cpu_ns = 0;
+    return ns;
+}
+
 bool *nw_vu_test_toggle(int which)
 {
     return which ? &nw_vu_test_noblend : &nw_vu_test_notex;
@@ -1084,7 +1098,23 @@ void nw_vu_fast_take(uint64_t *fast, uint64_t *draws)
 }
 #endif
 
+#ifdef NW_SWITCH
+static uint32_t nw_vu_use_timed(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2]);
+
 uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
+{
+    uint64_t t0 = nw_vu_timing ? SDL_GetTicksNS() : 0;
+    uint32_t n = nw_vu_use_timed(program, o, m, pass);
+    if (nw_vu_timing) {
+        nw_vu_cpu_ns += SDL_GetTicksNS() - t0;
+    }
+    return n;
+}
+
+static uint32_t nw_vu_use_timed(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
+#else
+uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2])
+#endif
 {
 #ifdef NW_SWITCH
     bool fast = nw_vu_fast(program, m);
@@ -1215,6 +1245,9 @@ void nw_vu_filter(NwTexFilter filter)
 
 void nw_vu_pass(NwVuProgram program, const NwVuMaterial *m, const NwMtlPass *pass)
 {
+#ifdef NW_SWITCH
+    uint64_t t0 = nw_vu_timing ? SDL_GetTicksNS() : 0;
+#endif
     glUniform4i(nw_vu[program].atest, m->state.ate ? m->state.atst : 1, m->state.aref, pass->failed, 0);
     if (program == NW_VU_PTL || program == NW_VU_PTL_GENERAL) {
         NwMtlBlend blend;
@@ -1224,6 +1257,11 @@ void nw_vu_pass(NwVuProgram program, const NwVuMaterial *m, const NwMtlPass *pas
     }
     glColorMask(pass->rgb, pass->rgb, pass->rgb, pass->alpha && nw_vu_alpha);
     glDepthMask(pass->z);
+#ifdef NW_SWITCH
+    if (nw_vu_timing) {
+        nw_vu_cpu_ns += SDL_GetTicksNS() - t0;
+    }
+#endif
 }
 
 #ifdef NW_SWITCH

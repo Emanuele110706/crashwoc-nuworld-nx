@@ -1240,6 +1240,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  "main thread: draw %.1f ms + swap %.1f ms\n"
                  "  draw: blend %.1f, uploads %.1f, commands %.1f, other %.1f\n"
                  "  buffers %.1f, clear %.1f, present %.1f\n"
+                 "  commands: draw calls %.1f, draw state %.1f, rest %.1f\n"
                  "game thread: busy %.0f%%\n"
                  "GPU: %s a frame, %.0f commands\n"
                  "copies: %.1f a frame, %.2f Mpixels\n"
@@ -1250,7 +1251,8 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
                  (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
                  (double)nw_perf.swap_ns / 1e6 / (double)nw_perf.frames, be.interp_ms, be.upload_ms, be.commands_ms,
-                 be.other_ms, be.buffers_ms, be.clear_ms, be.present_ms, busy < 0.0 ? 0.0 : busy, gpu,
+                 be.other_ms, be.buffers_ms, be.clear_ms, be.present_ms, be.cpu_draw_ms, be.cpu_state_ms,
+                 SDL_max(be.commands_ms - be.cpu_draw_ms - be.cpu_state_ms, 0.0), busy < 0.0 ? 0.0 : busy, gpu,
                  be.runs ? (double)be.draws / (double)be.runs : 0.0, be.copies, be.copy_mpix,
                  be.fast_on ? "on" : "OFF", be.fast_pct, be.parts[0] ? be.parts : "-", be.pic_w,
                  be.pic_h, be.scale, be.pixels / 1e6,
