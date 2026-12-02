@@ -89,7 +89,27 @@ static struct {
     uint64_t runs, draws, gpu_ns, gpu_samples;
     uint64_t frames, interp_ns, upload_ns, commands_ns, total_ns;
     uint64_t buffers_ns, clear_ns, present_ns;
+    uint64_t copies, copy_px; /* whole-target copies (a draw reading its own target) and their pixels */
 } nw_be_perf;
+
+/* GPU tests in the Debug menu: frame copies left as they were (stale) and draws that colour no pixel (1 x 1 viewport),
+ * to see on the overlay's GPU time what the copies and the pixels cost. The picture is wrong while either is on. */
+static bool nw_be_test_nocopy, nw_be_test_nopix;
+
+const char *nw_backend_gpu_test(void)
+{
+    return nw_be_test_nopix ? (nw_be_test_nocopy ? "\nTEST: no copies, no pixels" : "\nTEST: no pixels")
+           : nw_be_test_nocopy ? "\nTEST: no copies"
+                               : "";
+}
+
+/* One whole-target copy of w x h pixels; false: the test keeps the old copy. */
+static bool nw_be_perf_copy(int w, int h)
+{
+    nw_be_perf.copies++;
+    nw_be_perf.copy_px += (uint64_t)w * (uint64_t)h;
+    return !nw_be_test_nocopy;
+}
 
 void nw_backend_perf_enable(bool on)
 {
@@ -100,7 +120,14 @@ void nw_backend_perf_take(NwBackendPerf *out)
 {
     out->runs = nw_be_perf.runs;
     out->draws = nw_be_perf.draws;
-    out->gpu_ms = nw_be_perf.gpu_samples ? (double)nw_be_perf.gpu_ns / 1e6 / (double)nw_be_perf.gpu_samples : -1.0;
+    /* The Switch's GPU timestamps tick at 384/625 of a nanosecond (deko3d's dkTimestampToNs); Mesa reads them as ns. */
+    out->gpu_ms = nw_be_perf.gpu_samples
+                      ? (double)nw_be_perf.gpu_ns * 625.0 / 384.0 / 1e6 / (double)nw_be_perf.gpu_samples
+                      : -1.0;
+    double r = nw_be_perf.runs ? (double)nw_be_perf.runs : 1.0;
+    out->copies = (double)nw_be_perf.copies / r;
+    out->copy_mpix = (double)nw_be_perf.copy_px / 1e6 / r;
+    nw_be_perf.copies = nw_be_perf.copy_px = 0;
     double f = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
     out->interp_ms = (double)nw_be_perf.interp_ns / f;
     out->upload_ms = (double)nw_be_perf.upload_ns / f;
@@ -272,6 +299,10 @@ void nw_backend_debug_menu(void)
 {
     nw_debug_toggle("Debug", "Wireframe", &nw_be.wireframe);
     nw_debug_action("Debug", "Screenshot", SDL_SCANCODE_F12, nw_be_screenshot, NULL);
+#ifdef NW_SWITCH
+    nw_debug_toggle("Debug", "GPU test: no frame copies", &nw_be_test_nocopy);
+    nw_debug_toggle("Debug", "GPU test: no pixels", &nw_be_test_nopix);
+#endif
 }
 
 /* The viewport as last set here, so a draw that needs it does not ask GL (a glGet waits for the driver). */
@@ -586,6 +617,11 @@ static void nw_be_bind(NwBeSurf *s, int width, int height)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     s->dirty |= s->ms;
+#ifdef NW_SWITCH
+    if (nw_be_test_nopix) {
+        nw_be_viewport(0, s->th * s->n - 1, 1, 1);
+    } else
+#endif
     nw_be_viewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
     nw_be.target = s;
     nw_be.width = width;
@@ -647,10 +683,15 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     }
     if (s == nw_be.target) {
         nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-        glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
-                          GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+#ifdef NW_SWITCH
+        if (nw_be_perf_copy(s->tw * s->n, s->th * s->n))
+#endif
+        {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+            glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
+                              GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+        }
         nw_be.copy_of = s;
         nw_be.copy_run = nw_be.runs;
         s = &nw_be.copy;
@@ -661,15 +702,23 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     return &tex;
 }
 
+/* The draws read it at their own pixels (texelFetch at gl_FragCoord, the gems inside the viewport): only the part of
+ * the target bound for drawing (nw_be_bind's viewport, e.g. 640 x 448 of a 1024 x 512 surface) is copied. */
 static const NwVuTexture *nw_be_dst(void)
 {
     static NwVuTexture tex;
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-    glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+    int n = s->n;
+    int w = SDL_clamp(nw_be.width, 1, s->tw) * n, y0 = (s->th - SDL_clamp(nw_be.height, 1, s->th)) * n, y1 = s->th * n;
+#ifdef NW_SWITCH
+    if (nw_be_perf_copy(w, y1 - y0))
+#endif
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+        glBlitFramebuffer(0, y0, w, y1, 0, y0, w, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+    }
     nw_be.copy_of = s;
     nw_be.copy_run = nw_be.runs;
     tex = (NwVuTexture){ .index = nw_be.copy.tex, .tcc = true, .surface = true };
@@ -681,10 +730,15 @@ static const NwVuZClut *nw_be_zclut(const NwZClut *z)
     static NwVuZClut vz;
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.zcopy, 0, s->tw, s->th);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-    glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_DEPTH_BUFFER_BIT,
-                      GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+#ifdef NW_SWITCH
+    if (nw_be_perf_copy(s->tw * s->n, s->th * s->n))
+#endif
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+        glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_DEPTH_BUFFER_BIT,
+                          GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
+    }
     glActiveTexture(GL_TEXTURE0 + 7);
     if (!nw_be.zclut) {
         glGenTextures(1, &nw_be.zclut);

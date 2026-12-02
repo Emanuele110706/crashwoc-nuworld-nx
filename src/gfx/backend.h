@@ -36,10 +36,14 @@ typedef struct NwBackendPerf {
     double interp_ms, upload_ms, commands_ms, other_ms;
     /* Parts of them: the frame's buffers (start of the commands), clearing the window and showing the picture. */
     double buffers_ms, clear_ms, present_ms;
+    /* Whole-target copies a packet (draws that read their own target) and the millions of pixels in them. */
+    double copies, copy_mpix;
 } NwBackendPerf;
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);
 void nw_backend_perf_take(NwBackendPerf *out);
+/* "" or a line naming the Debug menu's GPU tests that are on. */
+const char *nw_backend_gpu_test(void);
 #endif
 /* The back buffer at the scale, without the overlay; false with SDL's error. */
 bool nw_backend_save(const char *path);
