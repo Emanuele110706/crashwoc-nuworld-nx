@@ -13,6 +13,10 @@ on:
         description: 'Publish a release with this tag, e.g. switch-v1.0 (empty: only build)'
         required: false
         default: ''
+      port_version:
+        description: 'Test build only: calls itself this version (e.g. 1.2.9), to try the updater against a newer release. Never with a release_tag'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,11 +38,26 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git ca-certificates wget gnupg lsb-release \
-            software-properties-common python3 python3-pip python3-venv ninja-build cmake file
+            software-properties-common python3 python3-pip python3-venv ninja-build cmake file pkg-config
           cat /etc/os-release
       - uses: actions/checkout@v4
         with:
           submodules: true
+      # A release is named after the version the build knows (cmake/switch.cmake), or the updater would compare wrongly.
+      - name: Tag and version agree
+        env:
+          TAG_INPUT: ${{ inputs.release_tag }}
+          TEST_VERSION: ${{ inputs.port_version }}
+        run: |
+          VERSION=$(sed -n 's/^ *set(NW_PORT_VERSION "\(.*\)")$/\1/p' cmake/switch.cmake)
+          TAG="${TAG_INPUT:-}"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = tag ]; then TAG="$GITHUB_REF_NAME"; fi
+          echo "NW_PORT_VERSION in cmake/switch.cmake: '$VERSION'; release tag: '$TAG'; test version: '$TEST_VERSION'"
+          test -n "$VERSION"
+          if [ -n "$TAG" ]; then
+            test -z "$TEST_VERSION" || { echo "::error::A release cannot be a test build (port_version is set)"; exit 1; }
+            test "$TAG" = "switch-v$VERSION" || { echo "::error::The tag $TAG does not match NW_PORT_VERSION $VERSION in cmake/switch.cmake"; exit 1; }
+          fi
       - name: Clang 22
         run: |
           wget -q https://apt.llvm.org/llvm.sh
@@ -53,6 +72,12 @@ jobs:
           dkp-pacman -Sy --noconfirm --needed switch-mesa switch-libdrm_nouveau switch-glad || true
           aarch64-none-elf-gcc --version | head -1
           ls $DEVKITPRO/cmake
+      # The updater's network (src/platform/switch/update_nx.c). Not behind "|| true": a build without it must fail here.
+      - name: Switch network packages
+        run: |
+          dkp-pacman -Sy --noconfirm --needed switch-curl switch-mbedtls switch-zlib
+          PKG_CONFIG_PATH=$DEVKITPRO/portlibs/switch/lib/pkgconfig pkg-config --modversion libcurl
+          PKG_CONFIG_PATH=$DEVKITPRO/portlibs/switch/lib/pkgconfig pkg-config --static --libs libcurl
       - name: Python for the decomp generator
         run: |
           python3 --version
@@ -67,6 +92,8 @@ jobs:
           cmake --build /tmp/sdl3-nx/build
           cmake --install /tmp/sdl3-nx/build --prefix /opt/sdl3-nx
       - name: Configure
+        env:
+          TEST_VERSION: ${{ inputs.port_version }}
         run: |
           echo "$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin" >> "$GITHUB_PATH"
           export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
@@ -76,7 +103,8 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH=/opt/sdl3-nx \
-            -DPython3_EXECUTABLE=$(command -v python3)
+            -DPython3_EXECUTABLE=$(command -v python3) \
+            ${TEST_VERSION:+-DNW_PORT_VERSION=$TEST_VERSION}
       - name: Build
         run: |
           # -k 0: every failing file in one run, not just the first.
@@ -120,12 +148,24 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: NuWorld-switch
+      # The in-game updater only installs a NuWorld.nro with a valid signature (tools/nxsign.py): the key is the
+      # repository secret NW_UPDATE_SIGNING_KEY. Without it the release stops here, before anything is published.
+      - name: Sign NuWorld.nro
+        env:
+          NW_UPDATE_SIGNING_KEY: ${{ secrets.NW_UPDATE_SIGNING_KEY }}
+          TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          TAG="${TAG_INPUT:-$GITHUB_REF_NAME}"
+          python3 -m pip install --break-system-packages cryptography
+          python3 tools/nxsign.py sign "$TAG" NuWorld.nro > NuWorld.nro.sig
+          test "$(wc -c < NuWorld.nro.sig)" -eq 129
+          echo "Signed $TAG: $(sha512sum NuWorld.nro | cut -c1-16)..."
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           TAG="${TAG_INPUT:-$GITHUB_REF_NAME}"
-          gh release create "$TAG" NuWorld-Switch.zip NuWorld.nro --target "$GITHUB_SHA" \
+          gh release create "$TAG" NuWorld-Switch.zip NuWorld.nro NuWorld.nro.sig --target "$GITHUB_SHA" \
             --title "NuWorld Switch Port ${TAG#switch-v} (based on NuWorld 0.11.0)" \
             --notes-file .github/switch-release.md

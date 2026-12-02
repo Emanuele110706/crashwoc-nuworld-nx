@@ -9,6 +9,14 @@ set(NUWORLD_FUZZ OFF CACHE BOOL "" FORCE)
 set(NUWORLD_SANITIZE OFF CACHE BOOL "" FORCE)
 add_compile_definitions(NW_SWITCH)
 
+# The port's own version: releases are tagged switch-v<this> (the workflow refuses a tag that differs), the updater
+# compares it with the newest release, and the homebrew menu shows it. -DNW_PORT_VERSION=1.2.9 makes a test build that
+# takes the newest release for an update.
+if(NOT NW_PORT_VERSION)
+  set(NW_PORT_VERSION "1.3")
+endif()
+add_compile_definitions(NW_PORT_VERSION="${NW_PORT_VERSION}")
+
 if(NOT DEFINED ENV{DEVKITPRO})
   set(ENV{DEVKITPRO} /opt/devkitpro)
 endif()
@@ -29,7 +37,7 @@ function(nw_switch_nro target)
   set(nro ${CMAKE_CURRENT_BINARY_DIR}/NuWorld.nro)
   set(icon ${CMAKE_CURRENT_SOURCE_DIR}/assets/switch/icon.jpg)
   add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND ${NW_NACPTOOL} --create "CrashWOC: NuWorld" "denzi-gh, NX port" "${PROJECT_VERSION}" ${nacp}
+    COMMAND ${NW_NACPTOOL} --create "CrashWOC: NuWorld" "denzi-gh, NX port" "${NW_PORT_VERSION}" ${nacp}
     COMMAND ${NW_ELF2NRO} $<TARGET_FILE:${target}> ${nro} --nacp=${nacp} --icon=${icon}
     COMMENT "Packing NuWorld.nro"
     VERBATIM)

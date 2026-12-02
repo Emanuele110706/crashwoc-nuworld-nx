@@ -29,7 +29,7 @@ need your own copy of the game (see the [supported discs](../README.md)).
 ## Install
 
 1. Extract `NuWorld-Switch.zip` to the root of your SD card. It puts `NuWorld.nro` in `sdmc:/switch/NuWorld/` and the level previews in `sdmc:/switch/NuWorld/previews/`
-   (NuWorld downloads them on PC; the Switch port has no network code). The previews are optional: without them the game shows the original pictures.
+   (NuWorld downloads them on PC; the Switch port does not, and its updater does not fetch them either). The previews are optional: without them the game shows the original pictures.
    Copying only `NuWorld.nro` also works.
 2. Copy your disc image to `sdmc:/switch/NuWorld/import/` (create the folder).
 3. Open the Homebrew Menu **from a game, holding R** (application mode), or use a [forwarder](#forwarder-optional). The album applet does not have enough
@@ -77,6 +77,34 @@ time for a frame and its costliest commands; every 5 seconds the same text goes 
 If the game slows down, a game step over 17 ms is the CPU; screenshots of the overlay or the log help with
 performance reports.
 
+## Updates
+
+On the first start NuWorld asks whether it may look for updates. **If you say no, the console never goes online**
+(you can change your mind in the debug menu, **Settings > Check for updates**). If you say yes, each start asks GitHub
+for the newest release of this repository (`switch-vX.Y`); GitHub sees your IP address, as any website does, and nothing
+else about you or your console is sent.
+
+When a newer version is out, the title menu says so. Press **L2** and choose **UPDATE**: NuWorld downloads the new
+`NuWorld.nro` into the folder of the running one, checks it, and only then replaces it, at the same path (so a
+forwarder keeps working). Your saves and settings are not touched. When it is done, **Restart now** closes NuWorld and
+asks the homebrew menu to start the new one; if that does not happen, start it yourself.
+
+How the download is checked, before it can replace anything:
+
+1. The connection is HTTPS to github.com, and the certificate must be valid (the list of authorities is in the
+   `.nro`, see [assets/switch/cacert.md](../assets/switch/cacert.md)). A console with a wrong date fails here.
+2. Every release carries `NuWorld.nro.sig`, an Ed25519 signature made in the release workflow with a private key that
+   only the repository's secrets hold. It covers the release tag, the file's size and its SHA-512, so it is no use for
+   another file or for an older release. The matching public key is in the `.nro` (`src/platform/switch/update_key.h`).
+3. The file must also be a Switch homebrew file (`NRO0` header).
+
+If any of this fails, the download is deleted and the old `NuWorld.nro` stays as it was. The old file is moved to
+`NuWorld.nro.old` for the moment of the swap and removed at the next start. Builds made without the key (anyone's
+own build) look for updates but never install them.
+
+A test build can pretend to be older than the newest release: run the workflow by hand with `port_version` set (for
+example `1.2.9`), or configure with `-DNW_PORT_VERSION=1.2.9`.
+
 ## Controls
 
 The game plays with the Joy-Con or a Pro Controller like on a PS2 pad.
@@ -94,7 +122,7 @@ Names are entered with the game's own button grid, not the Switch keyboard.
 ## Known issues
 
 - Crash and Burn runs at about 40 fps.
-- The Discord, the feedback links and the updater of the PC version do nothing on the Switch.
+- The Discord and the feedback links do nothing on the Switch. The PC version's updater is replaced by the one in [Updates](#updates).
 
 ## Building
 
@@ -117,6 +145,11 @@ Every change for the console is behind `NW_SWITCH` (or `__SWITCH__`), so the PC 
   instead of the shader fetching every texel; uniforms and texture parameters are cached per program.
 - The debug menu takes a cursor driven by the Joy-Con; the Switch keyboard is off.
 - Files are replaced by removing the old one first (the SD card's FAT refuses to rename over a file).
+- The updater (`src/platform/switch/update_nx.c`) is the only part that goes online: libcurl with mbedTLS
+  (`dkp-pacman -S switch-curl`), the signature check in `src/updater/verify.c` and `tools/nxsign.py` on the release side.
+  Setting it up once: `python3 tools/nxsign.py keygen`, the private key into the repository secret
+  `NW_UPDATE_SIGNING_KEY`, the public key into `src/platform/switch/update_key.h`. Releases are tagged `switch-v` plus
+  `NW_PORT_VERSION` of `cmake/switch.cmake`; the workflow refuses a tag that differs.
 
 ## Credits
 

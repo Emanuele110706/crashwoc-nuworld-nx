@@ -108,10 +108,12 @@ if(NW_SWITCH)
 endif()
 
 # build/gen/<name>.c defines <name>[] and <name>_size.
+# A fourth argument (NUL) appends a NUL byte, counted in <name>_size: for text that a C library reads as a string.
 function(nw_embed target name file)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/gen/${name}.c)
   add_custom_command(OUTPUT ${out}
-    COMMAND ${CMAKE_COMMAND} -DIN=${file} -DOUT=${out} -DNAME=${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
+    COMMAND ${CMAKE_COMMAND} -DIN=${file} -DOUT=${out} -DNAME=${name} -DNUL=${ARGV3}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
     DEPENDS ${file} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
     VERBATIM)
   target_sources(${target} PRIVATE ${out})
@@ -177,7 +179,8 @@ if(NW_SWITCH)
   # No signals or backtraces on the Switch.
   get_target_property(nw_exe_src crashwoc-nuworld SOURCES)
   list(REMOVE_ITEM nw_exe_src src/platform/crash.c)
-  set_property(TARGET crashwoc-nuworld PROPERTY SOURCES ${nw_exe_src} src/platform/switch/crash_switch.c)
+  set_property(TARGET crashwoc-nuworld PROPERTY SOURCES ${nw_exe_src} src/platform/switch/crash_switch.c
+    src/frontend/updatepanel.c)
 endif()
 target_include_directories(crashwoc-nuworld PRIVATE src)
 target_compile_options(crashwoc-nuworld PRIVATE -Wall -Wextra $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
@@ -216,6 +219,25 @@ add_dependencies(nuworld_port nuworld_buildid)
 target_include_directories(nuworld_port PUBLIC src)
 target_compile_options(nuworld_port PRIVATE -Wall -Wextra)
 target_link_libraries(nuworld_port PUBLIC SDL3::SDL3)
+if(NW_SWITCH)
+  # The self-update (src/platform/switch/update_nx.c): sockets and the certificates curl trusts, then libcurl itself
+  # (dkp-pacman switch-curl, with mbedTLS), and the check of what it downloads (src/updater/verify.c, monocypher).
+  target_sources(nuworld_port PRIVATE src/platform/switch/net_nx.c src/platform/switch/update_nx.c
+    src/updater/verify.c)
+  nw_embed(nuworld_port nw_cacert_pem ${CMAKE_CURRENT_SOURCE_DIR}/assets/switch/cacert.pem NUL)
+  target_include_directories(nuworld_port SYSTEM PRIVATE ${NW_DKP}/portlibs/switch/include)
+  # curl's own libraries, as its pkg-config file lists them; a plain list when pkg-config is not there.
+  execute_process(COMMAND ${CMAKE_COMMAND} -E env PKG_CONFIG_PATH=${NW_DKP}/portlibs/switch/lib/pkgconfig
+      pkg-config --static --libs libcurl
+    OUTPUT_VARIABLE nw_curl_libs RESULT_VARIABLE nw_curl_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(nw_curl_status EQUAL 0 AND nw_curl_libs)
+    separate_arguments(nw_curl_libs UNIX_COMMAND "${nw_curl_libs}")
+  else()
+    set(nw_curl_libs -L${NW_DKP}/portlibs/switch/lib -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz)
+  endif()
+  message(STATUS "libcurl for the Switch: ${nw_curl_libs}")
+  target_link_libraries(nuworld_port PUBLIC nuworld_updater_deps ${nw_curl_libs})
+endif()
 if(WIN32)
   target_link_libraries(nuworld_port PUBLIC winhttp)
 endif()
@@ -384,6 +406,11 @@ if(NUWORLD_TESTS)
   target_compile_options(nuworld_test_update PRIVATE -Wall -Wextra)
   target_link_libraries(nuworld_test_update PRIVATE nuworld_port)
   add_test(NAME update COMMAND nuworld_test_update)
+  add_executable(nuworld_test_nxverify tests/c/test_nxverify.c src/updater/verify.c)
+  target_include_directories(nuworld_test_nxverify PRIVATE src)
+  target_compile_options(nuworld_test_nxverify PRIVATE -Wall -Wextra)
+  target_link_libraries(nuworld_test_nxverify PRIVATE nuworld_updater_deps SDL3::SDL3)
+  add_test(NAME nxverify COMMAND nuworld_test_nxverify)
   add_executable(nuworld_test_updater tests/c/test_updater.c)
   target_compile_options(nuworld_test_updater PRIVATE -Wall -Wextra)
   target_link_libraries(nuworld_test_updater PRIVATE nuworld_updater)
