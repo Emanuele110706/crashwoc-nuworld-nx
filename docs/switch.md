@@ -16,7 +16,8 @@ need your own copy of the game (see the [supported discs](../README.md)).
 ## Status
 
 - The whole game runs, start to end, with saves.
-- 60 fps in nearly every level with the overclock below. Crash and Burn runs at about 40 fps.
+- 60 fps in nearly every level with a CPU overclock (see below); the GPU can stay at its stock clock. Crash and Burn
+  runs at about 40 fps with the full overclock.
 - Tested on a Switch 1 (Atmosphère) with the PAL v2.01 Platinum disc.
 
 ## What you need
@@ -56,13 +57,21 @@ afterwards, or the forwarder stops working; replacing it with a newer build at t
 
 ## Overclock
 
-Set the CPU to **1785 MHz** and the GPU to **921 MHz** for NuWorld in sys-clk. At stock clocks most levels still play,
-but the busiest ones slow down.
+Set the CPU to **1224 MHz** or more (**1326 MHz** gives some margin) for NuWorld in sys-clk, and leave the GPU at
+its stock clock. The game's logic runs 60 steps a second; when a step takes longer than 1/60 of a second the game, as
+on the PS2, waits for the next one and plays at half speed. At the stock 1020 MHz some sections (in Arctic Antics, for
+one) take a little longer than that and slow down; at 1224 MHz they fit. The GPU draws those sections in about 12 ms
+a frame at its stock handheld clock.
+
+For the busiest levels (Crash and Burn) the full overclock, CPU **1785 MHz** and GPU **921 MHz**, is still the safe
+choice.
 
 To see where a level's time goes, turn on **Debug > Performance overlay** in the debug menu (L3 + R3). Once a second
-it shows the frames per second, how long the main thread takes to draw and to swap, how busy the game thread is and
-the GPU's time for a frame; every 5 seconds the same line goes to `sdmc:/switch/NuWorld/` in the log. Screenshots or
-the log help with performance reports.
+it shows the frames per second and the game's steps per second, the longest frame and game step of that second, how
+long the main thread takes to draw and to swap (and where in its commands), how busy the game thread is, the GPU's
+time for a frame and its costliest commands; every 5 seconds the same text goes to the log in `sdmc:/switch/NuWorld/`.
+If the game slows down, a game step over 17 ms is the CPU; screenshots of the overlay or the log help with
+performance reports.
 
 ## Controls
 

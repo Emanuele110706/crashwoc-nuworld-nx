@@ -40,8 +40,8 @@ NuWorld, which runs the game's own code rebuilt from the
 
 ## Performance
 
-- 60 fps in nearly every level with the overclock (CPU 1785 MHz, GPU 921 MHz, set with sys-clk).
-- Crash and Burn runs at about 40 fps.
+- 60 fps in nearly every level with a CPU overclock of 1224-1326 MHz (set with sys-clk); the GPU can stay at its stock clock.
+- Crash and Burn runs at about 40 fps with the full overclock (CPU 1785 MHz, GPU 921 MHz).
 - Saves and settings work. L3 + R3 opens the settings menu, with a cursor driven by the Joy-Con.
 - Tested on a Switch 1 with the PAL v2.01 Platinum disc.
 
