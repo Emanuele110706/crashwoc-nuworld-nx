@@ -59,6 +59,11 @@ afterwards, or the forwarder stops working; replacing it with a newer build at t
 Set the CPU to **1785 MHz** and the GPU to **921 MHz** for NuWorld in sys-clk. At stock clocks most levels still play,
 but the busiest ones slow down.
 
+To see where a level's time goes, turn on **Debug > Performance overlay** in the debug menu (L3 + R3). Once a second
+it shows the frames per second, how long the main thread takes to draw and to swap, how busy the game thread is and
+the GPU's time for a frame; every 5 seconds the same line goes to `sdmc:/switch/NuWorld/` in the log. Screenshots or
+the log help with performance reports.
+
 ## Controls
 
 The game plays with the Joy-Con or a Pro Controller like on a PS2 pad.
