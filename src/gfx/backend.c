@@ -88,6 +88,7 @@ static struct {
     unsigned next, frame;
     uint64_t runs, draws, gpu_ns, gpu_samples;
     uint64_t frames, interp_ns, upload_ns, commands_ns, total_ns;
+    uint64_t buffers_ns, clear_ns, present_ns;
 } nw_be_perf;
 
 void nw_backend_perf_enable(bool on)
@@ -106,6 +107,10 @@ void nw_backend_perf_take(NwBackendPerf *out)
     out->commands_ms = (double)nw_be_perf.commands_ns / f;
     uint64_t parts = nw_be_perf.interp_ns + nw_be_perf.upload_ns + nw_be_perf.commands_ns;
     out->other_ms = nw_be_perf.total_ns > parts ? (double)(nw_be_perf.total_ns - parts) / f : 0.0;
+    out->buffers_ms = (double)nw_be_perf.buffers_ns / f;
+    out->clear_ms = (double)nw_be_perf.clear_ns / f;
+    out->present_ms = (double)nw_be_perf.present_ns / f;
+    nw_be_perf.buffers_ns = nw_be_perf.clear_ns = nw_be_perf.present_ns = 0;
     nw_be_perf.runs = nw_be_perf.draws = nw_be_perf.gpu_ns = nw_be_perf.gpu_samples = 0;
     nw_be_perf.frames = nw_be_perf.interp_ns = nw_be_perf.upload_ns = nw_be_perf.commands_ns = nw_be_perf.total_ns = 0;
 }
@@ -1540,6 +1545,9 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     glEnable(GL_DEPTH_TEST);
     glPolygonMode(GL_FRONT_AND_BACK, nw_be.wireframe ? GL_LINE : GL_FILL);
     nw_crash_phase("upload the frame's rects, verts, particles and palettes", 0, 0);
+#ifdef NW_SWITCH
+    uint64_t bt0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+#endif
     nw_be_rects(p);
     nw_be_verts(p);
     nw_be_ptls(p);
@@ -1553,6 +1561,11 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)p->nidx * (GLsizeiptr)sizeof(uint32_t), p->idx,
                      GL_STREAM_DRAW);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        nw_be_perf.buffers_ns += SDL_GetTicksNS() - bt0;
+    }
+#endif
     nw_be_silhouettes(p);
     if (nw_be.nsil) {
         nw_be_bind(back, nw_be.shown_w, nw_be.shown_h);
@@ -1764,13 +1777,25 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
         glDepthMask(GL_TRUE);
     }
     nw_crash_phase("present", 0, 0);
+#ifdef NW_SWITCH
+    uint64_t ct0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     nw_be_viewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#ifdef NW_SWITCH
+    uint64_t ct1 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
+#endif
     if (back) {
         nw_be_present(back, bw, bh, (width - w) / 2, (height - h) / 2, w, h);
     }
+#ifdef NW_SWITCH
+    if (nw_be_perf.on) {
+        nw_be_perf.clear_ns += ct1 - ct0;
+        nw_be_perf.present_ns += SDL_GetTicksNS() - ct1;
+    }
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (nw_be.runs && !nw_be.checked) {
         GLenum e = glGetError();

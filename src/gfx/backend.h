@@ -34,6 +34,8 @@ typedef struct NwBackendPerf {
     /* The CPU's time a frame in nw_backend_frame's phases: blending two packets (interpolation), the game's uploads
      * (meshes, textures), handing the commands to the driver, and the rest (showing the picture). */
     double interp_ms, upload_ms, commands_ms, other_ms;
+    /* Parts of them: the frame's buffers (start of the commands), clearing the window and showing the picture. */
+    double buffers_ms, clear_ms, present_ms;
 } NwBackendPerf;
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);
