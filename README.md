@@ -70,7 +70,7 @@ them this port would not exist. If you enjoy it, support them: star the
 [Discord](https://discord.gg/kmCPpW4KvJ). Problems with the PC version go to them.
 Problems with the Switch version go to [this repository's issues](https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues).
 
-**Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)), built together with
+**Switch port:** [Manu](https://github.com/Emanuele110706) ([UluP Labs](https://github.com/UluP-Labs)), built together with
 Claude (Anthropic's AI) and tested on a real Switch.
 
 The documentation of the PC version is kept in [docs/pc.md](docs/pc.md). Third party credits are listed there too.

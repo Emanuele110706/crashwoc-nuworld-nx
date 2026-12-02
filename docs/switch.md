@@ -1,7 +1,7 @@
 # NuWorld on Nintendo Switch (unofficial)
 
 <p align="center">
-  <img src="../assets/switch/ulupstudio.png" width="120" alt="UluP Studio">
+  <img src="../assets/switch/ulupstudio.png" width="120" alt="UluP Labs">
 </p>
 
 An unofficial homebrew port of [CrashWOC: NuWorld](https://github.com/denzi-gh/crashwoc-nuworld) to the Nintendo
@@ -103,7 +103,7 @@ Every change for the console is behind `NW_SWITCH` (or `__SWITCH__`), so the PC 
 ## Credits
 
 - **NuWorld and the decompilation**: [denzi](https://github.com/denzi-gh) and the NuWorld contributors.
-- **Switch port**: [Manu](https://github.com/Emanuele110706) ([UluP Studio](https://ulupstudio.com)) together with Claude (Anthropic's AI): the code was
+- **Switch port**: [Manu](https://github.com/Emanuele110706) ([UluP Labs](https://github.com/UluP-Labs)) together with Claude (Anthropic's AI): the code was
   written with Claude, and Manu drove the project, tested every build on real hardware and tracked down the problems
   with the logs.
 
