@@ -25,6 +25,17 @@ int nw_backend_scale(void);
 int nw_backend_msaa(void);
 /* now >= 0 (clock edges) blends the newest packet from the one before; NULL before the first packet. */
 const NwPacket *nw_backend_frame(int width, int height, double now);
+#ifdef NW_SWITCH
+/* The performance overlay (main.c): what the backend did since the last call. */
+typedef struct NwBackendPerf {
+    uint64_t runs;   /* packets drawn */
+    uint64_t draws;  /* draw commands in them */
+    double gpu_ms;   /* the GPU's time for one frame (sampled), < 0 before a sample */
+} NwBackendPerf;
+/* Timing on the GPU only while on (a query every few frames). */
+void nw_backend_perf_enable(bool on);
+void nw_backend_perf_take(NwBackendPerf *out);
+#endif
 /* The back buffer at the scale, without the overlay; false with SDL's error. */
 bool nw_backend_save(const char *path);
 

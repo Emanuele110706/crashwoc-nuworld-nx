@@ -76,6 +76,70 @@ static struct {
     uint32_t nsil;
 } nw_be;
 
+#ifdef NW_SWITCH
+/* The performance overlay: draw commands counted per run, and one frame in NW_BE_PERF_EVERY timed on the GPU with a
+ * GL_TIME_ELAPSED query read a few frames later, when it is ready, so the CPU never waits for it. */
+#define NW_BE_PERF_QUERIES 4
+#define NW_BE_PERF_EVERY 15
+static struct {
+    bool on, made;
+    GLuint q[NW_BE_PERF_QUERIES];
+    bool busy[NW_BE_PERF_QUERIES];
+    unsigned next, frame;
+    uint64_t runs, draws, gpu_ns, gpu_samples;
+} nw_be_perf;
+
+void nw_backend_perf_enable(bool on)
+{
+    nw_be_perf.on = on;
+}
+
+void nw_backend_perf_take(NwBackendPerf *out)
+{
+    out->runs = nw_be_perf.runs;
+    out->draws = nw_be_perf.draws;
+    out->gpu_ms = nw_be_perf.gpu_samples ? (double)nw_be_perf.gpu_ns / 1e6 / (double)nw_be_perf.gpu_samples : -1.0;
+    nw_be_perf.runs = nw_be_perf.draws = nw_be_perf.gpu_ns = nw_be_perf.gpu_samples = 0;
+}
+
+/* Collects the queries that are ready; begins one on every NW_BE_PERF_EVERY-th frame. True: end it after the frame. */
+static bool nw_be_perf_begin(void)
+{
+    if (!nw_be_perf.made) {
+        if (!nw_be_perf.on) {
+            return false;
+        }
+        glGenQueries(NW_BE_PERF_QUERIES, nw_be_perf.q);
+        nw_be_perf.made = true;
+    }
+    for (unsigned i = 0; i < NW_BE_PERF_QUERIES; i++) {
+        GLuint ready = 0;
+        if (nw_be_perf.busy[i]) {
+            glGetQueryObjectuiv(nw_be_perf.q[i], GL_QUERY_RESULT_AVAILABLE, &ready);
+        }
+        if (ready) {
+            uint64_t ns = 0;
+            glGetQueryObjectui64v(nw_be_perf.q[i], GL_QUERY_RESULT, &ns);
+            nw_be_perf.gpu_ns += ns;
+            nw_be_perf.gpu_samples++;
+            nw_be_perf.busy[i] = false;
+        }
+    }
+    if (!nw_be_perf.on || ++nw_be_perf.frame % NW_BE_PERF_EVERY != 0 || nw_be_perf.busy[nw_be_perf.next]) {
+        return false;
+    }
+    glBeginQuery(GL_TIME_ELAPSED, nw_be_perf.q[nw_be_perf.next]);
+    return true;
+}
+
+static void nw_be_perf_end(void)
+{
+    glEndQuery(GL_TIME_ELAPSED);
+    nw_be_perf.busy[nw_be_perf.next] = true;
+    nw_be_perf.next = (nw_be_perf.next + 1) % NW_BE_PERF_QUERIES;
+}
+#endif
+
 static const NwVuMaterial nw_be_default = { { 0 }, { 0 }, { 0 }, NULL, { .ztst = 2 }, NULL, NULL };
 
 static void nw_be_resolve(NwBeSurf *s);
@@ -195,6 +259,18 @@ void nw_backend_debug_menu(void)
 {
     nw_debug_toggle("Debug", "Wireframe", &nw_be.wireframe);
     nw_debug_action("Debug", "Screenshot", SDL_SCANCODE_F12, nw_be_screenshot, NULL);
+}
+
+/* The viewport as last set here, so a draw that needs it does not ask GL (a glGet waits for the driver). */
+static GLint nw_be_vp[4];
+
+static void nw_be_viewport(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    nw_be_vp[0] = x;
+    nw_be_vp[1] = y;
+    nw_be_vp[2] = w;
+    nw_be_vp[3] = h;
+    glViewport(x, y, w, h);
 }
 
 static void nw_be_ms_free(NwBeSurf *s)
@@ -497,7 +573,7 @@ static void nw_be_bind(NwBeSurf *s, int width, int height)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     s->dirty |= s->ms;
-    glViewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
+    nw_be_viewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
     nw_be.target = s;
     nw_be.width = width;
     nw_be.height = height;
@@ -938,7 +1014,7 @@ static void nw_be_silhouettes(const NwPacket *p)
         nw_be.sil_id[slot] = q->silhouette;
         nw_be.sil_level[slot] = level;
         glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
-        glViewport(0, 0, size, size);
+        nw_be_viewport(0, 0, size, size);
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         for (uint32_t j = 0; j < p->ncmds; j++) {
@@ -1196,7 +1272,7 @@ static bool nw_be_gem(const NwPacket *p, const NwCmd *c, NwVuProgram program, co
     g.kind = gem->kind;
     g.role = gem->role;
     g.panel = nw_be_panel_view(&p->views[c->view]);
-    glGetIntegerv(GL_VIEWPORT, g.viewport);
+    memcpy(g.viewport, nw_be_vp, sizeof(g.viewport));
 
     GLuint backdrop = nw_be_gem_backdrop();
     NwVuObject o;
@@ -1477,6 +1553,10 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     }
     uint32_t rects = 0;
     nw_be.nheld = 0;
+#ifdef NW_SWITCH
+    nw_be_perf.runs++;
+    nw_be_perf.draws += p->ncmds;
+#endif
     for (uint32_t i = 0; i < p->ncmds; i++) {
         const NwCmd *c = &p->cmds[i];
         nw_crash_phase(c->op <= NW_CMD_WAVES ? nw_be_cmd_names[c->op] : "command", i, p->ncmds);
@@ -1590,7 +1670,7 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
     }
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(x, y, w, h);
+    nw_be_viewport(x, y, w, h);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glUseProgram(nw_be.present_prog);
@@ -1603,6 +1683,9 @@ static void nw_be_present(NwBeSurf *back, int bw, int bh, int x, int y, int w, i
 
 const NwPacket *nw_backend_frame(int width, int height, double now)
 {
+#ifdef NW_SWITCH
+    bool timed = nw_be_perf_begin();
+#endif
     const NwPacket *prev;
     const NwPacket *p = nw_packet_take_pair(&prev);
     const NwPacket *run = p;
@@ -1653,7 +1736,7 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     }
     nw_crash_phase("present", 0, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, width, height);
+    nw_be_viewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (back) {
@@ -1667,6 +1750,11 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
         }
         nw_be.checked = true;
     }
+#ifdef NW_SWITCH
+    if (timed) {
+        nw_be_perf_end();
+    }
+#endif
     nw_crash_phase("between frames", 0, 0);
     return p;
 }

@@ -1187,6 +1187,80 @@ static void nw_boot_fatal(SDL_Window *window, const char *data_dir)
 }
 
 /* -1 takes settings.toml's; window: the setup's to take over (it keeps the keyboard focus), NULL to open one. */
+#ifdef NW_SWITCH
+/* Debug > Performance overlay: once a second, where the time goes. The main thread draws (CPU: the commands handed to
+ * the driver) and swaps (waiting for the GPU and the display); the game thread runs the game and waits for vblanks;
+ * the GPU's time is sampled. Every 5 s the same goes to the log, for sharing. */
+static struct {
+    uint64_t since, logged;
+    uint64_t frames, draw_ns, swap_ns;
+    uint64_t swaps0, wait0;
+} nw_perf;
+
+static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
+{
+    static bool was_on;
+    if (on != was_on) {
+        was_on = on;
+        nw_backend_perf_enable(on);
+        nw_debug_overlay(on ? "measuring..." : NULL);
+        SDL_zero(nw_perf);
+        if (on) {
+            NwBackendPerf drop;
+            nw_backend_perf_take(&drop);
+            nw_perf.since = nw_perf.logged = t2;
+            nw_perf.swaps0 = nw_game_swaps();
+            nw_perf.wait0 = nw_game_wait_ns();
+        }
+    }
+    if (!on) {
+        return;
+    }
+    nw_perf.frames++;
+    nw_perf.draw_ns += t1 - t0;
+    nw_perf.swap_ns += t2 - t1;
+    uint64_t span = t2 - nw_perf.since;
+    if (span < SDL_NS_PER_SECOND) {
+        return;
+    }
+    NwBackendPerf be;
+    nw_backend_perf_take(&be);
+    uint64_t swaps = nw_game_swaps(), wait = nw_game_wait_ns();
+    double secs = (double)span / 1e9;
+    double busy = 100.0 * (1.0 - (double)(wait - nw_perf.wait0) / (double)span);
+    char gpu[32];
+    if (be.gpu_ms >= 0.0) {
+        SDL_snprintf(gpu, sizeof(gpu), "%.1f ms", be.gpu_ms);
+    } else {
+        SDL_strlcpy(gpu, "-", sizeof(gpu));
+    }
+    char text[512];
+    SDL_snprintf(text, sizeof(text),
+                 "%.0f fps (new pictures %.0f/s, game %.0f/s)\n"
+                 "main thread: draw %.1f ms + swap %.1f ms\n"
+                 "game thread: busy %.0f%%\n"
+                 "GPU: %s a frame, %.0f commands",
+                 (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
+                 (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
+                 (double)nw_perf.swap_ns / 1e6 / (double)nw_perf.frames, busy < 0.0 ? 0.0 : busy, gpu,
+                 be.runs ? (double)be.draws / (double)be.runs : 0.0);
+    nw_debug_overlay(text);
+    if (t2 - nw_perf.logged >= 5 * SDL_NS_PER_SECOND) {
+        nw_perf.logged = t2;
+        for (char *c = text; *c; c++) {
+            if (*c == '\n') {
+                *c = ';';
+            }
+        }
+        nw_log_info(NW_LOG_GL, "perf: %s", text);
+    }
+    nw_perf.since = t2;
+    nw_perf.frames = nw_perf.draw_ns = nw_perf.swap_ns = 0;
+    nw_perf.swaps0 = swaps;
+    nw_perf.wait0 = wait;
+}
+#endif
+
 static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPlatform *window)
 {
     char *root = nw_data_root(data_dir);
@@ -1323,6 +1397,10 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         nw_debug_toggle("Debug", "Boss pictures in the hub", &boss_pics);
         nw_debug_toggle("Debug", "New level previews in the hub", &level_previews);
     }
+#ifdef NW_SWITCH
+    bool perf = false;
+    nw_debug_toggle("Debug", "Performance overlay", &perf);
+#endif
     nw_backend_debug_menu();
     {
         char *root = nw_data_root(data_dir);
@@ -1445,9 +1523,18 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         }
         int width, height;
         nw_display_size(platform.window, &width, &height);
+#ifdef NW_SWITCH
+        uint64_t perf_t0 = SDL_GetTicksNS();
+#endif
         nw_backend_frame(width, height, settings.interpolation ? nw_game_edge_time() : -1.0);
+#ifdef NW_SWITCH
+        uint64_t perf_t1 = SDL_GetTicksNS();
+#endif
         nw_debug_frame();
         SDL_GL_SwapWindow(platform.window);
+#ifdef NW_SWITCH
+        nw_perf_frame(perf, perf_t0, perf_t1, SDL_GetTicksNS());
+#endif
     }
     nw_discord_stop();
     if (unsaved) {

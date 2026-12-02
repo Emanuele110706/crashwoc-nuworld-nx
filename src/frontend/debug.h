@@ -23,6 +23,10 @@ bool nw_debug_shown(void);
 void nw_debug_show(bool shown);
 
 void nw_debug_frame(void);
+#ifdef NW_SWITCH
+/* A small box of text in the top-left corner, shown with or without the menu; NULL hides it. Copied. */
+void nw_debug_overlay(const char *text);
+#endif
 
 /* A menu may be a path, "Debug/Render", for a submenu. */
 typedef void (*NwDebugFn)(void *user);

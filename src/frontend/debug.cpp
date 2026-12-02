@@ -47,6 +47,9 @@ static struct {
     NwDebugPromptFn prompt;
     void *prompt_user;
     uint32_t prompts;
+#ifdef NW_SWITCH
+    char overlay[512];
+#endif
 } nw_debug;
 
 static NwDebugItem *nw_debug_add(NwDebugKind kind, const char *menu, const char *label)
@@ -579,14 +582,45 @@ static void nw_debug_pad(bool opened)
 }
 #endif
 
+#ifdef NW_SWITCH
+void nw_debug_overlay(const char *text)
+{
+    SDL_strlcpy(nw_debug.overlay, text ? text : "", sizeof(nw_debug.overlay));
+}
+
+static void nw_debug_overlay_frame(void)
+{
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove;
+    float top = nw_debug.shown ? ImGui::GetFrameHeight() + 8.0f : 8.0f; /* below the menu bar when it is up */
+    ImGui::SetNextWindowPos(ImVec2(8.0f, top));
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    if (ImGui::Begin("##perf", NULL, flags)) {
+        ImGui::TextUnformatted(nw_debug.overlay);
+    }
+    ImGui::End();
+}
+#endif
+
 void nw_debug_frame(void)
 {
+#ifdef NW_SWITCH
+    if (!nw_debug.shown && !nw_debug.prompt && !nw_debug.overlay[0]) {
+        return;
+    }
+#else
     if (!nw_debug.shown && !nw_debug.prompt) {
         return;
     }
+#endif
 #ifdef NW_SWITCH
     static bool was_shown;
-    nw_debug_pad(nw_debug.shown && !was_shown);
+    if (nw_debug.shown || nw_debug.prompt) { /* the overlay alone leaves the gamepad to the game */
+        nw_debug_pad(nw_debug.shown && !was_shown);
+    } else {
+        ImGui::GetIO().MouseDrawCursor = false;
+    }
     was_shown = nw_debug.shown;
 #endif
     nw_ui_begin();
@@ -605,5 +639,10 @@ void nw_debug_frame(void)
     if (nw_debug.prompt) {
         nw_debug_prompt_frame();
     }
+#ifdef NW_SWITCH
+    if (nw_debug.overlay[0]) {
+        nw_debug_overlay_frame();
+    }
+#endif
     nw_ui_end();
 }
