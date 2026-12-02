@@ -173,7 +173,6 @@ enum {
     NW_CURLOPT_REDIR_PROTOCOLS = 182,
     NW_CURLOPT_SSL_VERIFYPEER = 64,
     NW_CURLOPT_SSL_VERIFYHOST = 81,
-    NW_CURLOPT_CAINFO_BLOB = 40309,
     NW_CURLPROTO_HTTPS = 2,
     NW_CURLINFO_RESPONSE_CODE = 0x200002,
 };
@@ -215,19 +214,10 @@ static bool nw_http_curl(const NwCurl *c, const char *url, const char *agent, in
     c->setopt(curl, NW_CURLOPT_REDIR_PROTOCOLS, (long)NW_CURLPROTO_HTTPS);
     c->setopt(curl, NW_CURLOPT_NOSIGNAL, 1L);
 #ifdef NW_SWITCH
-    /* mbedTLS has no certificates of its own here: the bundle is in the binary, and the server's must check out. */
-    struct {
-        const void *data;
-        size_t len;
-        unsigned int flags; /* 0: curl uses the data where it is, which stays valid */
-    } ca = { 0 };
-    ca.data = nw_net_ca(&ca.len);
+    /* devkitPro's libcurl talks TLS through the console's own ssl service, which holds the certificate authorities
+     * (no list of ours): the server's certificate must check out, and a wrong console date makes it fail. */
     c->setopt(curl, NW_CURLOPT_SSL_VERIFYPEER, 1L);
     c->setopt(curl, NW_CURLOPT_SSL_VERIFYHOST, 2L);
-    if (c->setopt(curl, NW_CURLOPT_CAINFO_BLOB, &ca) != 0) {
-        c->cleanup(curl);
-        return SDL_SetError("libcurl cannot take the certificates");
-    }
 #endif
     if (body->file) {
         c->setopt(curl, NW_CURLOPT_CONNECTTIMEOUT_MS, (long)timeout_ms);

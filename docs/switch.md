@@ -91,8 +91,8 @@ asks the homebrew menu to start the new one; if that does not happen, start it y
 
 How the download is checked, before it can replace anything:
 
-1. The connection is HTTPS to github.com, and the certificate must be valid (the list of authorities is in the
-   `.nro`, see [assets/switch/cacert.md](../assets/switch/cacert.md)). A console with a wrong date fails here.
+1. The connection is HTTPS to github.com, and the certificate must be valid (the console's own ssl service checks it
+   against the authorities of the system). A console with a wrong date fails here.
 2. Every release carries `NuWorld.nro.sig`, an Ed25519 signature made in the release workflow with a private key that
    only the repository's secrets hold. It covers the release tag, the file's size and its SHA-512, so it is no use for
    another file or for an older release. The matching public key is in the `.nro` (`src/platform/switch/update_key.h`).

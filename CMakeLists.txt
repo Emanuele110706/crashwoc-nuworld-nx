@@ -220,11 +220,10 @@ target_include_directories(nuworld_port PUBLIC src)
 target_compile_options(nuworld_port PRIVATE -Wall -Wextra)
 target_link_libraries(nuworld_port PUBLIC SDL3::SDL3)
 if(NW_SWITCH)
-  # The self-update (src/platform/switch/update_nx.c): sockets and the certificates curl trusts, then libcurl itself
-  # (dkp-pacman switch-curl, with mbedTLS), and the check of what it downloads (src/updater/verify.c, monocypher).
+  # The self-update (src/platform/switch/update_nx.c): sockets, then libcurl itself (dkp-pacman switch-curl; its TLS
+  # goes through the console's ssl service), and the check of what it downloads (src/updater/verify.c, monocypher).
   target_sources(nuworld_port PRIVATE src/platform/switch/net_nx.c src/platform/switch/update_nx.c
     src/updater/verify.c)
-  nw_embed(nuworld_port nw_cacert_pem ${CMAKE_CURRENT_SOURCE_DIR}/assets/switch/cacert.pem NUL)
   target_include_directories(nuworld_port SYSTEM PRIVATE ${NW_DKP}/portlibs/switch/include)
   # curl's own libraries, as its pkg-config file lists them; a plain list when pkg-config is not there.
   execute_process(COMMAND ${CMAKE_COMMAND} -E env PKG_CONFIG_PATH=${NW_DKP}/portlibs/switch/lib/pkgconfig
@@ -233,7 +232,7 @@ if(NW_SWITCH)
   if(nw_curl_status EQUAL 0 AND nw_curl_libs)
     separate_arguments(nw_curl_libs UNIX_COMMAND "${nw_curl_libs}")
   else()
-    set(nw_curl_libs -L${NW_DKP}/portlibs/switch/lib -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz)
+    set(nw_curl_libs -L${NW_DKP}/portlibs/switch/lib -lcurl -lnx -lz)
   endif()
   message(STATUS "libcurl for the Switch: ${nw_curl_libs}")
   target_link_libraries(nuworld_port PUBLIC nuworld_updater_deps ${nw_curl_libs})
