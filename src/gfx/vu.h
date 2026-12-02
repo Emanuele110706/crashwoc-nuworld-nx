@@ -127,6 +127,11 @@ typedef struct NwVuGem {
 void nw_vu_gem(NwVuProgram program, const NwVuGem *g);
 /* Returns the passes its alpha test draws the triangles in. */
 uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial *m, NwMtlPass pass[2]);
+#ifdef NW_SWITCH
+/* Debug > Fast shaders (on by default), and the draws that took FAST out of all since the last call. */
+bool *nw_vu_fast_toggle(void);
+void nw_vu_fast_take(uint64_t *fast, uint64_t *draws);
+#endif
 /* Whether the target keeps the alpha the passes write (a PSMCT24 frame does not). */
 void nw_vu_alpha_writes(bool on);
 void nw_vu_filter(NwTexFilter filter);

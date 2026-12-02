@@ -128,6 +128,10 @@ void nw_backend_perf_take(NwBackendPerf *out)
     out->copies = (double)nw_be_perf.copies / r;
     out->copy_mpix = (double)nw_be_perf.copy_px / 1e6 / r;
     nw_be_perf.copies = nw_be_perf.copy_px = 0;
+    uint64_t fast, all;
+    nw_vu_fast_take(&fast, &all);
+    out->fast_pct = all ? 100.0 * (double)fast / (double)all : 0.0;
+    out->fast_on = *nw_vu_fast_toggle();
     double f = nw_be_perf.frames ? 1e6 * (double)nw_be_perf.frames : 1.0;
     out->interp_ms = (double)nw_be_perf.interp_ns / f;
     out->upload_ms = (double)nw_be_perf.upload_ns / f;
@@ -300,6 +304,7 @@ void nw_backend_debug_menu(void)
     nw_debug_toggle("Debug", "Wireframe", &nw_be.wireframe);
     nw_debug_action("Debug", "Screenshot", SDL_SCANCODE_F12, nw_be_screenshot, NULL);
 #ifdef NW_SWITCH
+    nw_debug_toggle("Debug", "Fast shaders", nw_vu_fast_toggle());
     nw_debug_toggle("Debug", "GPU test: no frame copies", &nw_be_test_nocopy);
     nw_debug_toggle("Debug", "GPU test: no pixels", &nw_be_test_nopix);
 #endif

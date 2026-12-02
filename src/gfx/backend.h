@@ -38,6 +38,9 @@ typedef struct NwBackendPerf {
     double buffers_ms, clear_ms, present_ms;
     /* Whole-target copies a packet (draws that read their own target) and the millions of pixels in them. */
     double copies, copy_mpix;
+    /* Debug > Fast shaders, and the share of draws that took them. */
+    bool fast_on;
+    double fast_pct;
 } NwBackendPerf;
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);

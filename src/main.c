@@ -1242,13 +1242,14 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  "  buffers %.1f, clear %.1f, present %.1f\n"
                  "game thread: busy %.0f%%\n"
                  "GPU: %s a frame, %.0f commands\n"
-                 "copies: %.1f a frame, %.2f Mpixels%s",
+                 "copies: %.1f a frame, %.2f Mpixels\n"
+                 "fast shaders: %s, %.0f%% of draws%s",
                  (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
                  (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
                  (double)nw_perf.swap_ns / 1e6 / (double)nw_perf.frames, be.interp_ms, be.upload_ms, be.commands_ms,
                  be.other_ms, be.buffers_ms, be.clear_ms, be.present_ms, busy < 0.0 ? 0.0 : busy, gpu,
                  be.runs ? (double)be.draws / (double)be.runs : 0.0, be.copies, be.copy_mpix,
-                 nw_backend_gpu_test());
+                 be.fast_on ? "on" : "OFF", be.fast_pct, nw_backend_gpu_test());
     nw_debug_overlay(text);
     if (t2 - nw_perf.logged >= 5 * SDL_NS_PER_SECOND) {
         nw_perf.logged = t2;
