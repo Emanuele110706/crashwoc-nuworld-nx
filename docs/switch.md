@@ -59,7 +59,9 @@ afterwards, or the forwarder stops working; replacing it with a newer build at t
 
 Set the CPU to **1581 MHz** for NuWorld in sys-clk and leave the GPU at its stock clock: the whole game plays like
 that. Most levels need less (1224-1326 MHz is enough for Arctic Antics; Crash and Burn runs at about 50 fps at
-1428 MHz), but the busiest ones, like Compactor Reactor, still dip below 1581 MHz. The game's logic runs 60 steps a second; when a step takes longer than 1/60 of a second the game, as
+1428 MHz), but the busiest ones, like Compactor Reactor, still dip below 1581 MHz.
+
+The game's logic runs 60 steps a second; when a step takes longer than 1/60 of a second the game, as
 on the PS2, waits for the next one and plays at half speed. At the stock 1020 MHz some sections (in Arctic Antics, for
 one) take a little longer than that and slow down; at 1224 MHz they fit. The GPU draws those sections in about 12 ms
 a frame at its stock handheld clock.
