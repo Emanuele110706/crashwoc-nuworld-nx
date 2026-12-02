@@ -131,8 +131,6 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
 /* Debug > Fast shaders (on by default), and the draws that took FAST out of all since the last call. */
 bool *nw_vu_fast_toggle(void);
 void nw_vu_fast_take(uint64_t *fast, uint64_t *draws);
-/* Debug GPU tests: 0 the FAST draws untextured, 1 GL's blend off. */
-bool *nw_vu_test_toggle(int which);
 /* The overlay's CPU time in nw_vu_use and nw_vu_pass (the uniforms and GL state a draw sets), taken. */
 void nw_vu_cpu_timing(bool on);
 uint64_t nw_vu_cpu_take(void);

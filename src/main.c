@@ -1253,7 +1253,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  "fast shaders: %s, %.0f%% of draws\n"
                  "GPU parts (ms): %s\n"
                  "picture %dx%d x%d, pixels drawn %.2f M (%.1fx)\n"
-                 "costliest commands:\n%s%s",
+                 "costliest commands:\n%s",
                  (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
                  (double)nw_perf.worst_frame_ns / 1e6, (double)nw_game_worst_gap_ns() / 1e6,
                  (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
@@ -1266,7 +1266,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  be.pic_w > 0 && be.pic_h > 0 && be.scale > 0
                      ? be.pixels / ((double)be.pic_w * be.pic_h * be.scale * be.scale)
                      : 0.0,
-                 be.top[0] ? be.top : "  -", nw_backend_gpu_test());
+                 be.top[0] ? be.top : "  -");
     nw_debug_overlay(text);
     if (t2 - nw_perf.logged >= 5 * SDL_NS_PER_SECOND) {
         nw_perf.logged = t2;

@@ -53,8 +53,6 @@ typedef struct NwBackendPerf {
 /* Timing on the GPU only while on (a query every few frames). */
 void nw_backend_perf_enable(bool on);
 void nw_backend_perf_take(NwBackendPerf *out);
-/* "" or a line naming the Debug menu's GPU tests that are on. */
-const char *nw_backend_gpu_test(void);
 #endif
 /* The back buffer at the scale, without the overlay; false with SDL's error. */
 bool nw_backend_save(const char *path);

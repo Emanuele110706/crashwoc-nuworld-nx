@@ -732,7 +732,6 @@ static int nw_vu_variant; /* the one nw_vu_shader and nw_vu_link make */
 #ifdef NW_SWITCH
 static bool nw_vu_fast_on = true;
 static uint64_t nw_vu_fast_draws, nw_vu_draws;
-static bool nw_vu_test_notex, nw_vu_test_noblend;
 static bool nw_vu_timing;
 static uint64_t nw_vu_cpu_ns;
 NwVuDrawInfo nw_vu_last;
@@ -1076,11 +1075,6 @@ uint64_t nw_vu_cpu_take(void)
     return ns;
 }
 
-bool *nw_vu_test_toggle(int which)
-{
-    return which ? &nw_vu_test_noblend : &nw_vu_test_notex;
-}
-
 const char *nw_vu_program_name(unsigned program)
 {
     static const char *const names[NW_VU_PROGRAMS] = { "tric",    "tricu",  "trica",    "tricdv",   "faceon",
@@ -1145,11 +1139,6 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
     int texmode = zonly      ? 4
                   : textured ? (m->tex->surface ? (m->tex->filtered ? 5 : 3) : m->tex->clut ? 1 : 2)
                              : 0;
-#ifdef NW_SWITCH
-    if (fast && nw_vu_test_notex) {
-        texmode = 0; /* GPU test: the FAST draws untextured */
-    }
-#endif
     glUniform4i(nw_vu[program].texmode, texmode, m->state.mmag, m->state.wms == 1, m->state.wmt == 1);
     glUniform4i(nw_vu[program].texlod, m->state.mmin, m->state.mxl, m->state.l, m->state.k);
     glUniform1i(nw_vu[program].filter, (GLint)nw_vu_filter_mode);
@@ -1178,11 +1167,7 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
         glActiveTexture(GL_TEXTURE0 + 8);
         glBindTexture(GL_TEXTURE_2D, m->dst->index);
         glActiveTexture(GL_TEXTURE0);
-    } else if (m->state.abe && nw_mtl_blend(m->state.alpha, &b)
-#ifdef NW_SWITCH
-               && !nw_vu_test_noblend /* GPU test: GL's blend off */
-#endif
-    ) {
+    } else if (m->state.abe && nw_mtl_blend(m->state.alpha, &b)) {
         static const GLenum ops[] = { GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT };
         static const GLenum factors[] = { GL_ZERO,      GL_ONE,       GL_SRC_ALPHA,          GL_ONE_MINUS_SRC_ALPHA,
                                           GL_DST_COLOR, GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA };

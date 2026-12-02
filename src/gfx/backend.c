@@ -275,7 +275,7 @@ static void nw_be_tl_stop(void)
 }
 
 /* "draw 12.1, particles 6.0, ..." the six largest parts, ms a frame; then the four costliest commands of the last
- * timed frame with their pixels from the last counted one: "#123 tric F T B 3.1 ms 45k px". */
+ * timed frame: "#123 draw tric fast tex blend 3.10 ms". */
 static void nw_be_tl_take(char *out, size_t size, char *top, size_t topsize, double *pixels)
 {
     static const char *const extra[] = { "setup", "tail", "present" };
@@ -321,49 +321,24 @@ static void nw_be_tl_take(char *out, size_t size, char *top, size_t topsize, dou
         taken[best] = true;
         NwVuDrawInfo in = nw_be_tl.t_info[best];
         unsigned part = nw_be_tl.t_part[best] & ~NW_BE_PART_OFF;
-        char px[24] = "?";
-        if (best < nw_be_tl.c_n) {
-            SDL_snprintf(px, sizeof(px), "%.0fk", (double)nw_be_tl.c_px[best] / 1000.0);
-        }
         len += (size_t)SDL_snprintf(
-            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s%s %.2f ms %s px", k ? "\n  " : "  ",
+            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s%s %.2f ms", k ? "\n  " : "  ",
             best, part <= NW_CMD_WAVES ? nw_be_cmd_names[part] : "?",
             in.program < NW_VU_PROGRAMS ? nw_vu_program_name(in.program) : "", in.flags & NW_VU_INFO_FAST ? " fast" : "",
             in.flags & NW_VU_INFO_TEX ? " tex" : "", in.flags & NW_VU_INFO_SURF ? " surf" : "", in.flags & NW_VU_INFO_BLEND ? " blend" : "",
             in.flags & NW_VU_INFO_GS ? " gs" : "", in.flags & NW_VU_INFO_ATEST ? " atest" : "",
             in.flags & NW_VU_INFO_ZCLUT ? " zclut" : "", nw_be_tl.t_part[best] & NW_BE_PART_OFF ? " (other target)" : "",
-            (double)nw_be_tl.t_ns[best] * tick_ms, px);
+            (double)nw_be_tl.t_ns[best] * tick_ms);
     }
     memset(nw_be_tl.part_ns, 0, sizeof(nw_be_tl.part_ns));
     nw_be_tl.pixels = nw_be_tl.frames = nw_be_tl.pixel_frames = 0;
 }
 
-/* GPU tests in the Debug menu: frame copies left as they were (stale) and draws that colour no pixel (1 x 1 viewport),
- * to see on the overlay's GPU time what the copies and the pixels cost. The picture is wrong while either is on. */
-static bool nw_be_test_nocopy, nw_be_test_nopix;
-
-const char *nw_backend_gpu_test(void)
-{
-    static char text[96];
-    const char *names[4] = { nw_be_test_nocopy ? "no copies" : NULL, nw_be_test_nopix ? "no pixels" : NULL,
-                             *nw_vu_test_toggle(0) ? "no textures" : NULL, *nw_vu_test_toggle(1) ? "no blending" : NULL };
-    size_t len = 0;
-    text[0] = '\0';
-    for (int i = 0; i < 4; i++) {
-        if (names[i]) {
-            len += (size_t)SDL_snprintf(text + len, sizeof(text) - SDL_min(len, sizeof(text)), "%s%s",
-                                        len ? ", " : "\nTEST: ", names[i]);
-        }
-    }
-    return text;
-}
-
-/* One whole-target copy of w x h pixels; false: the test keeps the old copy. */
-static bool nw_be_perf_copy(int w, int h)
+/* One whole-target copy of w x h pixels, for the overlay. */
+static void nw_be_perf_copy(int w, int h)
 {
     nw_be_perf.copies++;
     nw_be_perf.copy_px += (uint64_t)w * (uint64_t)h;
-    return !nw_be_test_nocopy;
 }
 
 void nw_backend_perf_enable(bool on)
@@ -570,10 +545,6 @@ void nw_backend_debug_menu(void)
     nw_debug_action("Debug", "Screenshot", SDL_SCANCODE_F12, nw_be_screenshot, NULL);
 #ifdef NW_SWITCH
     nw_debug_toggle("Debug", "Fast shaders", nw_vu_fast_toggle());
-    nw_debug_toggle("Debug", "GPU test: no frame copies", &nw_be_test_nocopy);
-    nw_debug_toggle("Debug", "GPU test: no textures", nw_vu_test_toggle(0));
-    nw_debug_toggle("Debug", "GPU test: no blending", nw_vu_test_toggle(1));
-    nw_debug_toggle("Debug", "GPU test: no pixels", &nw_be_test_nopix);
 #endif
 }
 
@@ -885,11 +856,6 @@ static void nw_be_bind(NwBeSurf *s, int width, int height)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     s->dirty |= s->ms;
-#ifdef NW_SWITCH
-    if (nw_be_test_nopix) {
-        nw_be_viewport(0, s->th * s->n - 1, 1, 1);
-    } else
-#endif
     nw_be_viewport(0, (s->th - height) * s->n, width * s->n, height * s->n);
     nw_be.target = s;
     nw_be.width = width;
@@ -952,14 +918,12 @@ static const NwVuTexture *nw_be_surf_tex(const NwSurf *surf, bool tcc)
     if (s == nw_be.target) {
         nw_be_surf_make(&nw_be.copy, 0, s->tw, s->th);
 #ifdef NW_SWITCH
-        if (nw_be_perf_copy(s->tw * s->n, s->th * s->n))
+        nw_be_perf_copy(s->tw * s->n, s->th * s->n);
 #endif
-        {
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-            glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
-                              GL_NEAREST);
-            glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
-        }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+        glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_COLOR_BUFFER_BIT,
+                          GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
         nw_be.copy_of = s;
         nw_be.copy_run = nw_be.runs;
         s = &nw_be.copy;
@@ -980,13 +944,11 @@ static const NwVuTexture *nw_be_dst(void)
     int n = s->n;
     int w = SDL_clamp(nw_be.width, 1, s->tw) * n, y0 = (s->th - SDL_clamp(nw_be.height, 1, s->th)) * n, y1 = s->th * n;
 #ifdef NW_SWITCH
-    if (nw_be_perf_copy(w, y1 - y0))
+    nw_be_perf_copy(w, y1 - y0);
 #endif
-    {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-        glBlitFramebuffer(0, y0, w, y1, 0, y0, w, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
-    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+    glBlitFramebuffer(0, y0, w, y1, 0, y0, w, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     nw_be.copy_of = s;
     nw_be.copy_run = nw_be.runs;
     tex = (NwVuTexture){ .index = nw_be.copy.tex, .tcc = true, .surface = true };
@@ -999,14 +961,12 @@ static const NwVuZClut *nw_be_zclut(const NwZClut *z)
     NwBeSurf *s = nw_be.target;
     nw_be_surf_make(&nw_be.zcopy, 0, s->tw, s->th);
 #ifdef NW_SWITCH
-    if (nw_be_perf_copy(s->tw * s->n, s->th * s->n))
+    nw_be_perf_copy(s->tw * s->n, s->th * s->n);
 #endif
-    {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
-        glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_DEPTH_BUFFER_BIT,
-                          GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
-    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, nw_be_fbo(s));
+    glBlitFramebuffer(0, 0, s->tw * s->n, s->th * s->n, 0, 0, s->tw * s->n, s->th * s->n, GL_DEPTH_BUFFER_BIT,
+                      GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, nw_be_fbo(s));
     glActiveTexture(GL_TEXTURE0 + 7);
     if (!nw_be.zclut) {
         glGenTextures(1, &nw_be.zclut);
