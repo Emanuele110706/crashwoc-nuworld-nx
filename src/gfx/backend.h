@@ -44,6 +44,7 @@ typedef struct NwBackendPerf {
     /* The GPU's time by part on sampled frames ("draw 12.1, ..."), the pixels drawn a frame (< 0 before a sample),
      * the picture's size and the internal scale. */
     char parts[192];
+    char top[400]; /* the costliest commands, a line each */
     double pixels;
     int pic_w, pic_h, scale;
 } NwBackendPerf;

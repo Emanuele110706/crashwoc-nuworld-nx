@@ -97,9 +97,10 @@ static struct {
     uint64_t copies, copy_px; /* whole-target copies (a draw reading its own target) and their pixels */
 } nw_be_perf;
 
-/* The sampled frame's GPU timeline: a timestamp before each command (and the frame's setup, its tail and the
- * present), each gap put on the part the command belongs to; and the pixels that passed the depth test in the run
- * (GL_SAMPLES_PASSED). Read back on a later frame, when the last one is ready. */
+/* The sampled frames' GPU timeline, every other one: a timestamp before each command (and the frame's setup, its
+ * tail and the present), each gap put on the part the command belongs to, apart when it draws to another target
+ * than the back buffer; the ones between count the pixels each command draws (GL_SAMPLES_PASSED), as such queries
+ * around every command would slow the timed frame. Read back on a later frame, when the last one is ready. */
 enum {
     NW_BE_PART_SETUP = NW_CMD_WAVES + 1, /* uploads and the frame's buffers */
     NW_BE_PART_TAIL,                     /* after the commands: the resolve and the front buffer copy */
@@ -108,110 +109,196 @@ enum {
     NW_BE_PART_OFF = 0x80, /* a command drawing to another target than the back buffer */
 };
 #define NW_BE_TS_MAX 3000
+#define NW_BE_TL_NOCMD 0xFFFF
 static struct {
-    GLuint q[NW_BE_TS_MAX], samples;
+    GLuint q[NW_BE_TS_MAX], px[NW_BE_TS_MAX];
     uint8_t part[NW_BE_TS_MAX];
-    uint32_t n;
-    bool made, rec, pending, ran; /* ran: the frame drew a packet (and counted its pixels) */
-    uint64_t part_ns[2][NW_BE_PARTS], pixels, frames;
+    uint16_t cmd[NW_BE_TS_MAX];        /* the mark's command, NW_BE_TL_NOCMD for the others */
+    NwVuDrawInfo info[NW_BE_TS_MAX];   /* by command, as recorded */
+    uint32_t n, ncmds;
+    bool made, rec, pending, ran, pixels_mode;
+    uint64_t part_ns[2][NW_BE_PARTS], pixels, frames, pixel_frames;
+    /* The last timed frame's and the last counted frame's commands. */
+    uint32_t t_ns[NW_BE_TS_MAX], t_n;
+    NwVuDrawInfo t_info[NW_BE_TS_MAX];
+    uint8_t t_part[NW_BE_TS_MAX];
+    uint32_t c_px[NW_BE_TS_MAX], c_n;
 } nw_be_tl;
 
-static void nw_be_tl_mark(unsigned part)
+static void nw_be_tl_mark(unsigned part, uint32_t cmd)
 {
-    if (!nw_be_tl.rec || nw_be_tl.n >= NW_BE_TS_MAX) {
+    if (!nw_be_tl.rec || nw_be_tl.pixels_mode || nw_be_tl.n >= NW_BE_TS_MAX) {
         return;
     }
     glQueryCounter(nw_be_tl.q[nw_be_tl.n], GL_TIMESTAMP);
-    nw_be_tl.part[nw_be_tl.n++] = (uint8_t)part;
+    nw_be_tl.part[nw_be_tl.n] = (uint8_t)part;
+    nw_be_tl.cmd[nw_be_tl.n++] = (uint16_t)(cmd < NW_BE_TS_MAX ? cmd : NW_BE_TL_NOCMD);
 }
 
-static unsigned nw_be_tl_cmd(const NwCmd *c)
+static unsigned nw_be_tl_part(const NwCmd *c)
 {
     return (unsigned)c->op | (nw_be.target && nw_be.target->addr != NW_SURF_BACK ? NW_BE_PART_OFF : 0);
 }
 
-/* Reads the last timeline back once it is ready (a frame that drew no packet is dropped), then starts one on this
- * frame; none while the last is not ready. */
+/* Around command i of the run being recorded. */
+static void nw_be_tl_cmd_begin(uint32_t i, const NwCmd *c)
+{
+    if (!nw_be_tl.rec || i >= NW_BE_TS_MAX) {
+        return;
+    }
+    nw_vu_last.program = NW_VU_PROGRAMS;
+    nw_be_tl.ran = true;
+    if (nw_be_tl.pixels_mode) {
+        glBeginQuery(GL_SAMPLES_PASSED, nw_be_tl.px[i]);
+    } else {
+        nw_be_tl_mark(nw_be_tl_part(c), i);
+    }
+}
+
+static void nw_be_tl_cmd_end(uint32_t i)
+{
+    if (!nw_be_tl.rec || i >= NW_BE_TS_MAX) {
+        return;
+    }
+    nw_be_tl.info[i] = nw_vu_last;
+    nw_be_tl.ncmds = i + 1;
+    if (nw_be_tl.pixels_mode) {
+        glEndQuery(GL_SAMPLES_PASSED);
+    }
+}
+
+static void nw_be_tl_read(void)
+{
+    if (nw_be_tl.pixels_mode) {
+        uint64_t sum = 0;
+        for (uint32_t i = 0; i < nw_be_tl.ncmds; i++) {
+            uint64_t px = 0;
+            glGetQueryObjectui64v(nw_be_tl.px[i], GL_QUERY_RESULT, &px);
+            nw_be_tl.c_px[i] = (uint32_t)px;
+            sum += px;
+        }
+        nw_be_tl.c_n = nw_be_tl.ncmds;
+        nw_be_tl.pixels += sum;
+        nw_be_tl.pixel_frames++;
+        return;
+    }
+    memset(nw_be_tl.t_ns, 0, sizeof(nw_be_tl.t_ns));
+    uint64_t prev = 0, t = 0;
+    glGetQueryObjectui64v(nw_be_tl.q[0], GL_QUERY_RESULT, &prev);
+    for (uint32_t i = 1; i < nw_be_tl.n; i++) {
+        glGetQueryObjectui64v(nw_be_tl.q[i], GL_QUERY_RESULT, &t);
+        unsigned part = nw_be_tl.part[i - 1];
+        uint64_t d = t > prev ? t - prev : 0;
+        nw_be_tl.part_ns[(part & NW_BE_PART_OFF) != 0][part & ~NW_BE_PART_OFF] += d;
+        uint16_t cmd = nw_be_tl.cmd[i - 1];
+        if (cmd != NW_BE_TL_NOCMD) {
+            nw_be_tl.t_ns[cmd] = (uint32_t)SDL_min(d, (uint64_t)UINT32_MAX);
+            nw_be_tl.t_part[cmd] = (uint8_t)part;
+        }
+        prev = t;
+    }
+    memcpy(nw_be_tl.t_info, nw_be_tl.info, sizeof(nw_be_tl.t_info));
+    nw_be_tl.t_n = nw_be_tl.ncmds;
+    nw_be_tl.frames++;
+}
+
+/* Reads the last recording back once it is ready (dropped if the frame drew no packet), then records this frame,
+ * timing and counting by turns; none while the last is not ready. */
 static void nw_be_tl_start(void)
 {
     if (!nw_be_tl.made) {
         glGenQueries(NW_BE_TS_MAX, nw_be_tl.q);
-        glGenQueries(1, &nw_be_tl.samples);
+        glGenQueries(NW_BE_TS_MAX, nw_be_tl.px);
         nw_be_tl.made = true;
     }
     if (nw_be_tl.pending) {
         GLuint ready = 0;
-        glGetQueryObjectuiv(nw_be_tl.q[nw_be_tl.n - 1], GL_QUERY_RESULT_AVAILABLE, &ready);
+        GLuint last = nw_be_tl.pixels_mode ? nw_be_tl.px[nw_be_tl.ncmds - 1] : nw_be_tl.q[nw_be_tl.n - 1];
+        glGetQueryObjectuiv(last, GL_QUERY_RESULT_AVAILABLE, &ready);
         if (!ready) {
             return;
         }
         nw_be_tl.pending = false;
-        uint64_t prev = 0, t = 0;
-        glGetQueryObjectui64v(nw_be_tl.q[0], GL_QUERY_RESULT, &prev);
-        for (uint32_t i = 1; nw_be_tl.ran && i < nw_be_tl.n; i++) {
-            glGetQueryObjectui64v(nw_be_tl.q[i], GL_QUERY_RESULT, &t);
-            unsigned part = nw_be_tl.part[i - 1];
-            nw_be_tl.part_ns[(part & NW_BE_PART_OFF) != 0][part & ~NW_BE_PART_OFF] += t > prev ? t - prev : 0;
-            prev = t;
-        }
-        if (nw_be_tl.ran) {
-            uint64_t px = 0;
-            glGetQueryObjectui64v(nw_be_tl.samples, GL_QUERY_RESULT, &px);
-            nw_be_tl.pixels += px;
-            nw_be_tl.frames++;
-        }
+        nw_be_tl_read();
+        nw_be_tl.pixels_mode = !nw_be_tl.pixels_mode;
     }
-    nw_be_tl.n = 0;
+    nw_be_tl.n = nw_be_tl.ncmds = 0;
     nw_be_tl.ran = false;
     nw_be_tl.rec = true;
-    nw_be_tl_mark(NW_BE_PART_SETUP);
+    nw_be_tl_mark(NW_BE_PART_SETUP, NW_BE_TL_NOCMD);
 }
 
 static void nw_be_tl_stop(void)
 {
     if (nw_be_tl.rec) {
-        nw_be_tl_mark(NW_BE_PART_PRESENT); /* the end */
+        nw_be_tl_mark(NW_BE_PART_PRESENT, NW_BE_TL_NOCMD); /* the end */
         nw_be_tl.rec = false;
-        nw_be_tl.pending = nw_be_tl.n > 1;
+        nw_be_tl.pending = nw_be_tl.ran && (nw_be_tl.pixels_mode ? nw_be_tl.ncmds > 0 : nw_be_tl.n > 1);
     }
 }
 
-/* "draw 12.1, particles 6.0, ..." the five largest parts, ms a frame. */
-static void nw_be_tl_take(char *out, size_t size, double *pixels)
+/* "draw 12.1, particles 6.0, ..." the six largest parts, ms a frame; then the four costliest commands of the last
+ * timed frame with their pixels from the last counted one: "#123 tric F T B 3.1 ms 45k px". */
+static void nw_be_tl_take(char *out, size_t size, char *top, size_t topsize, double *pixels)
 {
     static const char *const extra[] = { "setup", "tail", "present" };
-    out[0] = '\0';
-    *pixels = nw_be_tl.frames ? (double)nw_be_tl.pixels / (double)nw_be_tl.frames : -1.0;
-    if (!nw_be_tl.frames) {
-        return;
-    }
-    double f = (double)nw_be_tl.frames * 1e6 * 384.0 / 625.0; /* ticks of 384/625 ns */
-    bool used[2][NW_BE_PARTS] = { { false } };
-    size_t len = 0;
-    for (int k = 0; k < 6; k++) {
-        int bo = -1, bp = -1;
-        for (int o = 0; o < 2; o++) {
-            for (int p = 0; p < NW_BE_PARTS; p++) {
-                if (!used[o][p] && nw_be_tl.part_ns[o][p] &&
-                    (bo < 0 || nw_be_tl.part_ns[o][p] > nw_be_tl.part_ns[bo][bp])) {
-                    bo = o;
-                    bp = p;
+    out[0] = top[0] = '\0';
+    *pixels = nw_be_tl.pixel_frames ? (double)nw_be_tl.pixels / (double)nw_be_tl.pixel_frames : -1.0;
+    const double tick_ms = 625.0 / 384.0 / 1e6; /* ticks of 384/625 ns */
+    if (nw_be_tl.frames) {
+        double f = tick_ms / (double)nw_be_tl.frames;
+        bool used[2][NW_BE_PARTS] = { { false } };
+        size_t len = 0;
+        for (int k = 0; k < 6; k++) {
+            int bo = -1, bp = -1;
+            for (int o = 0; o < 2; o++) {
+                for (int q = 0; q < NW_BE_PARTS; q++) {
+                    if (!used[o][q] && nw_be_tl.part_ns[o][q] &&
+                        (bo < 0 || nw_be_tl.part_ns[o][q] > nw_be_tl.part_ns[bo][bp])) {
+                        bo = o;
+                        bp = q;
+                    }
                 }
             }
-        }
-        if (bo < 0) {
-            break;
-        }
-        used[bo][bp] = true;
-        const char *name = bp <= NW_CMD_WAVES ? nw_be_cmd_names[bp] : extra[bp - NW_BE_PART_SETUP];
-        len += (size_t)SDL_snprintf(out + len, size > len ? size - len : 0, "%s%s%s %.1f", k ? ", " : "", name,
-                                    bo ? " (other target)" : "", (double)nw_be_tl.part_ns[bo][bp] / f);
-        if (k == 2) {
-            len += (size_t)SDL_snprintf(out + len, size > len ? size - len : 0, "\n ");
+            if (bo < 0) {
+                break;
+            }
+            used[bo][bp] = true;
+            const char *name = bp <= NW_CMD_WAVES ? nw_be_cmd_names[bp] : extra[bp - NW_BE_PART_SETUP];
+            len += (size_t)SDL_snprintf(out + len, size > len ? size - len : 0, "%s%s%s %.1f", k == 3 ? "\n  " : k ? ", " : "",
+                                        name, bo ? " (other target)" : "", (double)nw_be_tl.part_ns[bo][bp] * f);
         }
     }
+    size_t len = 0;
+    bool taken[NW_BE_TS_MAX] = { false };
+    for (int k = 0; k < 4 && nw_be_tl.t_n; k++) {
+        uint32_t best = NW_BE_TS_MAX;
+        for (uint32_t i = 0; i < nw_be_tl.t_n; i++) {
+            if (!taken[i] && (best == NW_BE_TS_MAX || nw_be_tl.t_ns[i] > nw_be_tl.t_ns[best])) {
+                best = i;
+            }
+        }
+        if (best == NW_BE_TS_MAX) {
+            break;
+        }
+        taken[best] = true;
+        NwVuDrawInfo in = nw_be_tl.t_info[best];
+        unsigned part = nw_be_tl.t_part[best] & ~NW_BE_PART_OFF;
+        char px[24] = "?";
+        if (best < nw_be_tl.c_n) {
+            SDL_snprintf(px, sizeof(px), "%.0fk", (double)nw_be_tl.c_px[best] / 1000.0);
+        }
+        len += (size_t)SDL_snprintf(
+            top + len, topsize > len ? topsize - len : 0, "%s#%u %s %s%s%s%s%s%s%s%s %.2f ms %s px", k ? "\n  " : "  ",
+            best, part <= NW_CMD_WAVES ? nw_be_cmd_names[part] : "?",
+            in.program < NW_VU_PROGRAMS ? nw_vu_program_name(in.program) : "", in.flags & NW_VU_INFO_FAST ? " fast" : "",
+            in.flags & NW_VU_INFO_TEX ? " tex" : "", in.flags & NW_VU_INFO_BLEND ? " blend" : "",
+            in.flags & NW_VU_INFO_GS ? " gs" : "", in.flags & NW_VU_INFO_ATEST ? " atest" : "",
+            in.flags & NW_VU_INFO_ZCLUT ? " zclut" : "", nw_be_tl.t_part[best] & NW_BE_PART_OFF ? " (other target)" : "",
+            (double)nw_be_tl.t_ns[best] * tick_ms, px);
+    }
     memset(nw_be_tl.part_ns, 0, sizeof(nw_be_tl.part_ns));
-    nw_be_tl.pixels = nw_be_tl.frames = 0;
+    nw_be_tl.pixels = nw_be_tl.frames = nw_be_tl.pixel_frames = 0;
 }
 
 /* GPU tests in the Debug menu: frame copies left as they were (stale) and draws that colour no pixel (1 x 1 viewport),
@@ -220,9 +307,18 @@ static bool nw_be_test_nocopy, nw_be_test_nopix;
 
 const char *nw_backend_gpu_test(void)
 {
-    return nw_be_test_nopix ? (nw_be_test_nocopy ? "\nTEST: no copies, no pixels" : "\nTEST: no pixels")
-           : nw_be_test_nocopy ? "\nTEST: no copies"
-                               : "";
+    static char text[96];
+    const char *names[4] = { nw_be_test_nocopy ? "no copies" : NULL, nw_be_test_nopix ? "no pixels" : NULL,
+                             *nw_vu_test_toggle(0) ? "no textures" : NULL, *nw_vu_test_toggle(1) ? "no blending" : NULL };
+    size_t len = 0;
+    text[0] = '\0';
+    for (int i = 0; i < 4; i++) {
+        if (names[i]) {
+            len += (size_t)SDL_snprintf(text + len, sizeof(text) - SDL_min(len, sizeof(text)), "%s%s",
+                                        len ? ", " : "\nTEST: ", names[i]);
+        }
+    }
+    return text;
 }
 
 /* One whole-target copy of w x h pixels; false: the test keeps the old copy. */
@@ -254,7 +350,7 @@ void nw_backend_perf_take(NwBackendPerf *out)
     nw_vu_fast_take(&fast, &all);
     out->fast_pct = all ? 100.0 * (double)fast / (double)all : 0.0;
     out->fast_on = *nw_vu_fast_toggle();
-    nw_be_tl_take(out->parts, sizeof(out->parts), &out->pixels);
+    nw_be_tl_take(out->parts, sizeof(out->parts), out->top, sizeof(out->top), &out->pixels);
     out->pic_w = nw_be.shown_w;
     out->pic_h = nw_be.shown_h;
     out->scale = nw_be.scale;
@@ -432,6 +528,8 @@ void nw_backend_debug_menu(void)
 #ifdef NW_SWITCH
     nw_debug_toggle("Debug", "Fast shaders", nw_vu_fast_toggle());
     nw_debug_toggle("Debug", "GPU test: no frame copies", &nw_be_test_nocopy);
+    nw_debug_toggle("Debug", "GPU test: no textures", nw_vu_test_toggle(0));
+    nw_debug_toggle("Debug", "GPU test: no blending", nw_vu_test_toggle(1));
     nw_debug_toggle("Debug", "GPU test: no pixels", &nw_be_test_nopix);
 #endif
 }
@@ -1759,17 +1857,11 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
     nw_be_perf.runs++;
     nw_be_perf.draws += p->ncmds;
 #endif
-#ifdef NW_SWITCH
-    if (nw_be_tl.rec) {
-        glBeginQuery(GL_SAMPLES_PASSED, nw_be_tl.samples);
-        nw_be_tl.ran = true;
-    }
-#endif
     for (uint32_t i = 0; i < p->ncmds; i++) {
         const NwCmd *c = &p->cmds[i];
         nw_crash_phase(c->op <= NW_CMD_WAVES ? nw_be_cmd_names[c->op] : "command", i, p->ncmds);
 #ifdef NW_SWITCH
-        nw_be_tl_mark(nw_be_tl_cmd(c));
+        nw_be_tl_cmd_begin(i, c);
 #endif
         nw_be_gems_flush(p, c);
         switch (c->op) {
@@ -1807,13 +1899,13 @@ static void nw_be_run(const NwPacket *p, NwBeSurf *back)
             }
             break;
         }
+#ifdef NW_SWITCH
+        nw_be_tl_cmd_end(i);
+#endif
     }
     nw_be_gems_flush(p, NULL);
 #ifdef NW_SWITCH
-    if (nw_be_tl.rec) {
-        glEndQuery(GL_SAMPLES_PASSED);
-    }
-    nw_be_tl_mark(NW_BE_PART_TAIL);
+    nw_be_tl_mark(NW_BE_PART_TAIL, NW_BE_TL_NOCMD);
 #endif
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     nw_be_resolve(back);
@@ -1978,7 +2070,7 @@ const NwPacket *nw_backend_frame(int width, int height, double now)
     nw_crash_phase("present", 0, 0);
 #ifdef NW_SWITCH
     uint64_t ct0 = nw_be_perf.on ? SDL_GetTicksNS() : 0;
-    nw_be_tl_mark(NW_BE_PART_PRESENT);
+    nw_be_tl_mark(NW_BE_PART_PRESENT, NW_BE_TL_NOCMD);
 #endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     nw_be_viewport(0, 0, width, height);

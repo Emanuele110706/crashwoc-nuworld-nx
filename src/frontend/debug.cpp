@@ -48,7 +48,7 @@ static struct {
     void *prompt_user;
     uint32_t prompts;
 #ifdef NW_SWITCH
-    char overlay[1024];
+    char overlay[1536];
 #endif
 } nw_debug;
 

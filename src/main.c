@@ -1234,7 +1234,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
     } else {
         SDL_strlcpy(gpu, "-", sizeof(gpu));
     }
-    char text[1024];
+    char text[1536];
     SDL_snprintf(text, sizeof(text),
                  "%.0f fps (new pictures %.0f/s, game %.0f/s)\n"
                  "main thread: draw %.1f ms + swap %.1f ms\n"
@@ -1245,7 +1245,8 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  "copies: %.1f a frame, %.2f Mpixels\n"
                  "fast shaders: %s, %.0f%% of draws\n"
                  "GPU parts (ms): %s\n"
-                 "picture %dx%d x%d, pixels drawn %.2f M (%.1fx)%s",
+                 "picture %dx%d x%d, pixels drawn %.2f M (%.1fx)\n"
+                 "costliest commands:\n%s%s",
                  (double)nw_perf.frames / secs, (double)be.runs / secs, (double)(swaps - nw_perf.swaps0) / secs,
                  (double)nw_perf.draw_ns / 1e6 / (double)nw_perf.frames,
                  (double)nw_perf.swap_ns / 1e6 / (double)nw_perf.frames, be.interp_ms, be.upload_ms, be.commands_ms,
@@ -1256,7 +1257,7 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
                  be.pic_w > 0 && be.pic_h > 0 && be.scale > 0
                      ? be.pixels / ((double)be.pic_w * be.pic_h * be.scale * be.scale)
                      : 0.0,
-                 nw_backend_gpu_test());
+                 be.top[0] ? be.top : "  -", nw_backend_gpu_test());
     nw_debug_overlay(text);
     if (t2 - nw_perf.logged >= 5 * SDL_NS_PER_SECOND) {
         nw_perf.logged = t2;

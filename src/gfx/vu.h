@@ -131,6 +131,23 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
 /* Debug > Fast shaders (on by default), and the draws that took FAST out of all since the last call. */
 bool *nw_vu_fast_toggle(void);
 void nw_vu_fast_take(uint64_t *fast, uint64_t *draws);
+/* Debug GPU tests: 0 the FAST draws untextured, 1 GL's blend off. */
+bool *nw_vu_test_toggle(int which);
+const char *nw_vu_program_name(unsigned program);
+/* The last nw_vu_use's draw, for the overlay's list of the GPU's costliest commands. */
+enum {
+    NW_VU_INFO_FAST = 1,
+    NW_VU_INFO_TEX = 2,
+    NW_VU_INFO_BLEND = 4,
+    NW_VU_INFO_GS = 8, /* the GS blend, on a frame copy */
+    NW_VU_INFO_ATEST = 16,
+    NW_VU_INFO_ZCLUT = 32,
+};
+typedef struct NwVuDrawInfo {
+    uint8_t program; /* NW_VU_PROGRAMS: no nw_vu_use */
+    uint8_t flags;
+} NwVuDrawInfo;
+extern NwVuDrawInfo nw_vu_last;
 #endif
 /* Whether the target keeps the alpha the passes write (a PSMCT24 frame does not). */
 void nw_vu_alpha_writes(bool on);

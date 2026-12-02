@@ -726,6 +726,8 @@ static int nw_vu_variant; /* the one nw_vu_shader and nw_vu_link make */
 #ifdef NW_SWITCH
 static bool nw_vu_fast_on = true;
 static uint64_t nw_vu_fast_draws, nw_vu_draws;
+static bool nw_vu_test_notex, nw_vu_test_noblend;
+NwVuDrawInfo nw_vu_last;
 #endif
 static NwTexFilter nw_vu_filter_mode;
 #ifndef NW_SWITCH
@@ -1015,6 +1017,20 @@ bool *nw_vu_fast_toggle(void)
     return &nw_vu_fast_on;
 }
 
+bool *nw_vu_test_toggle(int which)
+{
+    return which ? &nw_vu_test_noblend : &nw_vu_test_notex;
+}
+
+const char *nw_vu_program_name(unsigned program)
+{
+    static const char *const names[NW_VU_PROGRAMS] = { "tric",    "tricu",  "trica",    "tricdv",   "faceon",
+                                                       "facey",   "skin",   "trixuv",   "skinxuv",  "ptl",
+                                                       "water",   "wateruv", "triglass", "sknglass", "ptl_general",
+                                                       "gem",     "skngem" };
+    return program < NW_VU_PROGRAMS ? names[program] : "-";
+}
+
 void nw_vu_fast_take(uint64_t *fast, uint64_t *draws)
 {
     *fast = nw_vu_fast_draws;
@@ -1030,6 +1046,11 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
     nw_vu = nw_vu_all[fast];
     nw_vu_fast_draws += fast;
     nw_vu_draws++;
+    nw_vu_last.program = (uint8_t)program;
+    nw_vu_last.flags = (uint8_t)((fast ? NW_VU_INFO_FAST : 0) |
+                                 (m->tex && m->tex->index ? NW_VU_INFO_TEX : 0) |
+                                 (m->state.abe ? NW_VU_INFO_BLEND : 0) | (m->state.abe && m->dst ? NW_VU_INFO_GS : 0) |
+                                 (m->state.ate ? NW_VU_INFO_ATEST : 0) | (m->zclut ? NW_VU_INFO_ZCLUT : 0));
 #endif
     glUseProgram(nw_vu[program].prog);
     glUniformMatrix4fv(nw_vu[program].lv, 1, GL_FALSE, o->lv);
@@ -1045,11 +1066,15 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
     const NwVuZClut *z = m->zclut;
     bool zonly = z && !z->alpha && !z->ad;
     bool textured = !zonly && m->tex && m->tex->index;
-    glUniform4i(nw_vu[program].texmode,
-                zonly      ? 4
-                : textured ? (m->tex->surface ? (m->tex->filtered ? 5 : 3) : m->tex->clut ? 1 : 2)
-                           : 0,
-                m->state.mmag, m->state.wms == 1, m->state.wmt == 1);
+    int texmode = zonly      ? 4
+                  : textured ? (m->tex->surface ? (m->tex->filtered ? 5 : 3) : m->tex->clut ? 1 : 2)
+                             : 0;
+#ifdef NW_SWITCH
+    if (fast && nw_vu_test_notex) {
+        texmode = 0; /* GPU test: the FAST draws untextured */
+    }
+#endif
+    glUniform4i(nw_vu[program].texmode, texmode, m->state.mmag, m->state.wms == 1, m->state.wmt == 1);
     glUniform4i(nw_vu[program].texlod, m->state.mmin, m->state.mxl, m->state.l, m->state.k);
     glUniform1i(nw_vu[program].filter, (GLint)nw_vu_filter_mode);
     glUniform1i(nw_vu[program].tcc, (z && !z->ad) || (textured && m->tex->tcc));
@@ -1077,7 +1102,11 @@ uint32_t nw_vu_use(NwVuProgram program, const NwVuObject *o, const NwVuMaterial 
         glActiveTexture(GL_TEXTURE0 + 8);
         glBindTexture(GL_TEXTURE_2D, m->dst->index);
         glActiveTexture(GL_TEXTURE0);
-    } else if (m->state.abe && nw_mtl_blend(m->state.alpha, &b)) {
+    } else if (m->state.abe && nw_mtl_blend(m->state.alpha, &b)
+#ifdef NW_SWITCH
+               && !nw_vu_test_noblend /* GPU test: GL's blend off */
+#endif
+    ) {
         static const GLenum ops[] = { GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT };
         static const GLenum factors[] = { GL_ZERO,      GL_ONE,       GL_SRC_ALPHA,          GL_ONE_MINUS_SRC_ALPHA,
                                           GL_DST_COLOR, GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA };
