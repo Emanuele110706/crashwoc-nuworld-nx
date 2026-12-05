@@ -166,6 +166,10 @@ jobs:
           TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           TAG="${TAG_INPUT:-$GITHUB_REF_NAME}"
+          # The NuWorld version this port is based on, from upstream's project() line (so it never goes stale).
+          NUWORLD=$(sed -n 's/^project(crashwoc-nuworld VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test -n "$NUWORLD"
+          grep -q "based on NuWorld $NUWORLD\." .github/switch-release.md
           gh release create "$TAG" NuWorld-Switch.zip NuWorld.nro NuWorld.nro.sig --target "$GITHUB_SHA" \
-            --title "NuWorld Switch Port ${TAG#switch-v} (based on NuWorld 0.11.0)" \
+            --title "NuWorld Switch Port ${TAG#switch-v} (based on NuWorld $NUWORLD)" \
             --notes-file .github/switch-release.md
