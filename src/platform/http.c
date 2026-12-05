@@ -2,6 +2,12 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef NW_SWITCH
+#include <curl/curl.h>
+
+#include "platform/switch/net_nx.h"
+#endif
+
 #define NW_HTTP_MAX (1 << 20)
 
 typedef struct NwHttpBody {
@@ -165,6 +171,8 @@ enum {
     NW_CURLOPT_CONNECTTIMEOUT_MS = 156,
     NW_CURLOPT_PROTOCOLS = 181,
     NW_CURLOPT_REDIR_PROTOCOLS = 182,
+    NW_CURLOPT_SSL_VERIFYPEER = 64,
+    NW_CURLOPT_SSL_VERIFYHOST = 81,
     NW_CURLPROTO_HTTPS = 2,
     NW_CURLINFO_RESPONSE_CODE = 0x200002,
 };
@@ -205,6 +213,12 @@ static bool nw_http_curl(const NwCurl *c, const char *url, const char *agent, in
     c->setopt(curl, NW_CURLOPT_PROTOCOLS, (long)NW_CURLPROTO_HTTPS);
     c->setopt(curl, NW_CURLOPT_REDIR_PROTOCOLS, (long)NW_CURLPROTO_HTTPS);
     c->setopt(curl, NW_CURLOPT_NOSIGNAL, 1L);
+#ifdef NW_SWITCH
+    /* devkitPro's libcurl talks TLS through the console's own ssl service, which holds the certificate authorities
+     * (no list of ours): the server's certificate must check out, and a wrong console date makes it fail. */
+    c->setopt(curl, NW_CURLOPT_SSL_VERIFYPEER, 1L);
+    c->setopt(curl, NW_CURLOPT_SSL_VERIFYHOST, 2L);
+#endif
     if (body->file) {
         c->setopt(curl, NW_CURLOPT_CONNECTTIMEOUT_MS, (long)timeout_ms);
         c->setopt(curl, NW_CURLOPT_LOW_SPEED_LIMIT, 1L);
@@ -230,6 +244,31 @@ static bool nw_http_curl(const NwCurl *c, const char *url, const char *agent, in
     return result == 0;
 }
 
+#ifdef NW_SWITCH
+/* libcurl is linked in (switch-curl with mbedTLS): no dlopen on the Switch. */
+static bool nw_http_fetch(const char *url, const char *agent, int timeout_ms, NwHttpBody *body, int *status)
+{
+    static bool global;
+    if (!nw_net_up()) {
+        return false;
+    }
+    if (!global) {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+            return SDL_SetError("curl_global_init failed");
+        }
+        global = true;
+    }
+    const NwCurl c = {
+        .init = (void *(*)(void))curl_easy_init,
+        .setopt = (int (*)(void *, int, ...))curl_easy_setopt,
+        .perform = (int (*)(void *))curl_easy_perform,
+        .getinfo = (int (*)(void *, int, ...))curl_easy_getinfo,
+        .strerror = (const char *(*)(int))curl_easy_strerror,
+        .cleanup = (void (*)(void *))curl_easy_cleanup,
+    };
+    return nw_http_curl(&c, url, agent, timeout_ms, body, status);
+}
+#else
 static bool nw_http_fetch(const char *url, const char *agent, int timeout_ms, NwHttpBody *body, int *status)
 {
     static const char *const names[] = { "libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so" };
@@ -252,6 +291,7 @@ static bool nw_http_fetch(const char *url, const char *agent, int timeout_ms, Nw
                ? nw_http_curl(&c, url, agent, timeout_ms, body, status)
                : SDL_SetError("libcurl lacks curl_easy_*");
 }
+#endif
 #endif
 
 bool nw_http_get(const char *url, const char *agent, int timeout_ms, char **body, int *status)

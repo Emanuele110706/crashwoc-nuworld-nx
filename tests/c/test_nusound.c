@@ -770,6 +770,26 @@ static void test_stream_ring(void)
     nusound_irx_loaded = 0;
 }
 
+static void test_seamless_music(void)
+{
+    const NwIrx *irx = nw_nusound_irx();
+    const STREAMDATA *s = &irx->StreamBuffer[0];
+
+    nusound_irx_loaded = 1;
+    nw_nusound_set_seamless_music(true);
+    boot_module(streams);
+    stream_tap_start(0, 0, big_blocks, BIG_BLOCKS, 2);
+    SOUND_PlayStream(4, 0, 0, 0x3fff, 0, 1, 2, 0, 0x10);
+    for (int frames = 0; frames < 400; frames++) {
+        frame();
+    }
+    CHECK(NuSoundKeyStatus(0) == 1 && s->Status == 1 && s->LoopInfo == 0);
+    CHECK(stream_tap.walk[0].words > 2 * BIG_BLOCKS * 7 && stream_tap.walk[0].bad == 0);
+    stream_tap_stop();
+    nw_nusound_set_seamless_music(false);
+    nusound_irx_loaded = 0;
+}
+
 static void test_stereo(void)
 {
     const NwIrx *irx = nw_nusound_irx();
@@ -974,7 +994,7 @@ static void test_stop_stream(void)
     nusound_irx_loaded = 0;
 }
 
-/* a.vag: a one-shot of 3 blocks; bl.vag: a loop of 4; big.vag: BIG_BLOCKS, each numbered in its nibbles. */
+/* a.vag: a one-shot of 3 blocks; bl.vag: a loop of 4; big.vag: BIG_BLOCKS, 0-2 silent, the rest numbered in nibbles. */
 static bool setup_disc(const char *scratch)
 {
     static const char text[] = "a text file in SFX.DAT, longer than a VAG header of 48 bytes";
@@ -985,7 +1005,9 @@ static bool setup_disc(const char *scratch)
         uint8_t *p = big_blocks + (size_t)b * NW_ADPCM_BLOCK;
         unsigned flags = b == BIG_BLOCKS - 2 ? NW_ADPCM_END : b == BIG_BLOCKS - 1 ? 7 : 0;
         vag_block_fill(p, 0, 0, flags, 0);
-        memcpy(p + 2, &b, sizeof(b));
+        if (b > 2) {
+            memcpy(p + 2, &b, sizeof(b));
+        }
     }
     big_size = vag_file(big_vag, 44100, big_blocks, BIG_BLOCKS);
 
@@ -1213,6 +1235,7 @@ int main(int argc, char *argv[])
     test_play_stream();
     test_play_stream_instant();
     test_stream_ring();
+    test_seamless_music();
     test_stop_stream();
     test_pause();
     test_stereo();

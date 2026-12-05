@@ -25,4 +25,6 @@ void nw_nusound_set_hardware_speed(bool on);
 /* Streams started from now on start `seconds` in, silent `quiet` seconds, then fade in over `rise` (game thread). */
 void nw_nusound_skip(float seconds, float quiet, float rise);
 
+void nw_nusound_set_seamless_music(bool on);
+
 #endif

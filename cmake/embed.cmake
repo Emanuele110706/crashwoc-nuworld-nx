@@ -1,4 +1,7 @@
 file(READ "${IN}" hex HEX)
+if(NUL)
+  string(APPEND hex "00") # text a C library parses as a string: the size counts this NUL
+endif()
 string(LENGTH "${hex}" digits)
 math(EXPR size "${digits} / 2")
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")

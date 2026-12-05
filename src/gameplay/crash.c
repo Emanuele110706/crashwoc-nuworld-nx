@@ -20,18 +20,24 @@ bool nw_coco_on_foot(const struct creature_s *c)
     return nw_on_foot(c, 1);
 }
 
-const NwCrashMovement *nw_foot(const struct creature_s *c)
+static const NwCrashMovement nw_none;
+
+const NwCrashMovement *nw_character(const struct creature_s *c)
 {
-    static const NwCrashMovement none;
     static NwCrashMovement coco;
-    if (nw_crash_on_foot(c)) {
+    if (c->obj.character == 0) {
         return &nw_profile.movement.crash;
     }
-    if (!nw_coco_on_foot(c)) {
-        return &none;
+    if (c->obj.character != 1) {
+        return &nw_none;
     }
 #define NW_FOOT_COPY(f, ...) coco.f = nw_profile.movement.coco.f;
     NW_COCO_SHARED(NW_FOOT_COPY, NW_FOOT_COPY, NW_FOOT_COPY)
 #undef NW_FOOT_COPY
     return &coco;
+}
+
+const NwCrashMovement *nw_foot(const struct creature_s *c)
+{
+    return nw_crash_on_foot(c) || nw_coco_on_foot(c) ? nw_character(c) : &nw_none;
 }

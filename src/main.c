@@ -20,6 +20,9 @@
 #include "platform/previewsync.h"
 #include "platform/prompts.h"
 #include "platform/update.h"
+#ifdef NW_SWITCH
+#include "platform/switch/update_nx.h"
+#endif
 #include "vfs/extract.h"
 #ifdef NW_WITH_GAME
 #include "data/image.h"
@@ -30,6 +33,9 @@
 #include "frontend/saveexport.h"
 #include "frontend/saveimport.h"
 #include "frontend/settings.h"
+#ifdef NW_SWITCH
+#include "frontend/updatepanel.h"
+#endif
 #include "frontend/video.h"
 #include "gameplay/gameplay.h"
 #include "gameplay/minigame.h"
@@ -1284,6 +1290,12 @@ static void nw_perf_frame(bool on, uint64_t t0, uint64_t t1, uint64_t t2)
 }
 #endif
 
+#ifdef NW_SWITCH
+#define NW_UPDATE_VERSION NW_PORT_VERSION /* the port's releases have their own numbers */
+#else
+#define NW_UPDATE_VERSION nw_build_version
+#endif
+
 static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPlatform *window)
 {
     char *root = nw_data_root(data_dir);
@@ -1298,6 +1310,11 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
     NwSettings settings;
     nw_settings_defaults(&settings);
     nw_boot_settings(data_dir, &settings, false);
+#ifdef NW_SWITCH
+    if (!settings.updates_asked) {
+        settings.updates = false; /* a settings.toml of port 1.2 or older says check = true, but nobody was asked */
+    }
+#endif
     if (hardware_speed >= 0) {
         settings.hardware_speed = hardware_speed;
     }
@@ -1316,6 +1333,10 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
     }
     nw_crash_arm();
     nw_update_cleanup(SDL_GetBasePath());
+#ifdef NW_SWITCH
+    nw_log_info(NW_LOG_APP, "switch port %s", NW_PORT_VERSION);
+    nw_nxup_recover();
+#endif
     nw_platform_gl_debug(settings.gl_debug || nw_gl_debug_arg);
     if (SDL_strcmp(settings.gpu, "auto") != 0) {
         nw_gpu_prefer(settings.gpu);
@@ -1449,8 +1470,13 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         nw_log_warn(NW_LOG_NET, "discord: %s", SDL_GetError());
     }
     nw_discord_enable(settings.discord);
-    nw_update_enable(presence && settings.updates, nw_build_version);
-#ifndef NW_SWITCH /* The Switch has no network code: the previews are copied to the SD card instead. */
+    nw_update_enable(presence && settings.updates, NW_UPDATE_VERSION);
+#ifdef NW_SWITCH
+    if (presence && !settings.updates_asked) {
+        nw_update_panel_ask(&settings); /* the console stays offline until the player answers */
+    }
+#endif
+#ifndef NW_SWITCH /* The previews are copied to the SD card on the Switch: the port does not download them. */
     if (presence && !nw_run_retail()) {
         char *root = nw_data_root(data_dir);
         if (root) {
@@ -1491,12 +1517,17 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         if (snap.valid) {
             nw_settings_level_fog(&settings, snap.cutmovie == 0 ? -1 : snap.level, &fog_kept);
         }
+#ifdef NW_SWITCH
+        if (settings.updates && !settings.updates_asked) {
+            settings.updates_asked = true; /* turning it on in the debug menu answers the question too */
+        }
+#endif
         if (!nw_settings_equal(&settings, &applied)) {
             if (settings.discord != applied.discord) {
                 nw_discord_enable(settings.discord);
             }
             if (settings.updates != applied.updates) {
-                nw_update_enable(presence && settings.updates, nw_build_version);
+                nw_update_enable(presence && settings.updates, NW_UPDATE_VERSION);
             }
             nw_audio_set_buses(settings.master_volume, settings.voice_volume);
             nw_input_set_controls(&settings.controls);
@@ -1544,6 +1575,15 @@ static int nw_boot(const char *data_dir, int hardware_speed, float aspect, NwPla
         if (nw_update_poll(platform.window)) {
             running = false;
         }
+#ifdef NW_SWITCH
+        char update_tag[32];
+        if (nw_update_take_install(update_tag, sizeof(update_tag))) {
+            nw_update_panel_install(update_tag);
+        }
+        if (nw_update_panel_quit()) {
+            running = false; /* the update is in, and NuWorld asked the homebrew menu to start it again */
+        }
+#endif
         int width, height;
         nw_display_size(platform.window, &width, &height);
 #ifdef NW_SWITCH

@@ -13,6 +13,7 @@
   <a href="#first-startup">First startup</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#movement-beta">Movement Beta</a> ·
+  <a href="#contributing">Contributing</a> ·
   <a href="#building">Building</a> ·
   <a href="https://discord.gg/kmCPpW4KvJ">Discord</a> ·
   <a href="https://github.com/denzi-gh/crashwoc-decomp-ps2">Decompilation</a>
@@ -38,10 +39,6 @@ need your own copy of the game.
 | PAL | Platinum | v2.01 | SLES-50386 |
 | USA | Original | v1.00 | SLUS-20238 |
 | USA | Greatest Hits | v1.01 | SLUS-20238 |
-
-> [!NOTE]
-> This is the **movement beta**. The whole game runs from start to end, but the Beta aims to find the right controls for the future release.
-> Pull requests are open to collaborators only for now.
 
 > [!NOTE]
 > This is the PC documentation of the original NuWorld, kept here unchanged. The Nintendo Switch port is described in the [main README](../README.md).
@@ -122,11 +119,14 @@ Found a bug, or something about the movement feels wrong? Open an issue with one
 In the game, F1 > Help opens them and copies your system info for the report. Updates are posted on
 [Discord](https://discord.gg/kmCPpW4KvJ).
 
+## Contributing
+
+Pull requests are welcome. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first: it covers the setup, where a change goes
+and the rules for AI use. Everyone follows the [Code of Conduct](../CODE_OF_CONDUCT.md).
+
 ## Building
 
-Needs Clang, CMake 3.25+, Ninja and Python 3.11+. On Windows,
-use an MSYS2 CLANG64 shell. On Linux, SDL3 is built from source and needs the X11, Wayland and audio development
-packages that the `linux` job of [build.yml](../.github/workflows/build.yml) installs.
+Needs Clang, CMake 3.25+, Ninja and Python 3.11+. Platform details are in [CONTRIBUTING.md](../CONTRIBUTING.md#setup).
 
 ```sh
 git clone --recursive https://github.com/denzi-gh/crashwoc-nuworld.git
@@ -143,7 +143,8 @@ cmake --build --preset release
 - [Dear ImGui](https://github.com/ocornut/imgui)
 - SPU2 interpolation table and reverb filter from [PCSX2](https://pcsx2.net)
 
-
 ## License
 
 GPL-3.0, see [LICENSE](../LICENSE).
+
+NuWorld is a fan project. It is not affiliated with or endorsed by Activision or Traveller's Tales.

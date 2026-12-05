@@ -6,7 +6,9 @@
 
 #include <SDL3/SDL.h>
 
+#include "audio/nusound.h"
 #include "game/creature.h"
+#include "game/gametypes.h"
 #include "gamelib/terrain.h"
 #include "gameplay/crash.h"
 #include "gameplay/gameplay.h"
@@ -16,12 +18,18 @@
 
 extern TerrainSetType *CurTerr;
 extern s32 Level;
+extern u64 LBIT;
+extern struct ldata_s *LDATA;
 extern s32 clock_ok;
 struct creature_s *FindClock(void);
 void ClockOff(void);
 
 #define NW_FIX_SPACE_LEVEL 0x1A
 #define NW_FIX_SITUS 0x800
+#define NW_FIX_WIZARDS_LEVEL 0x11
+#define NW_FIX_WEATHERING_LEVEL 0x1E
+#define NW_FIX_CRASH_LEGS 0xA8
+#define NW_FIX_MODELS 0x30
 
 void NuHGobjEval(struct NUHGOBJ_s *hobj, int njanims, struct NUJOINTANIM_s *janim, struct numtx_s *mtx_array);
 void NuHGobjEvalAnim(struct NUHGOBJ_s *hobj, struct nuanimdata_s *animdata, float time, int njanims,
@@ -175,4 +183,54 @@ void nw_fix_space_clock(bool progress)
     }
     NW_DEVIATION(bug_fixes);
     ClockOff();
+}
+
+static u8 *nw_fix_slice_clist;
+static struct animlist *nw_fix_slice_anim;
+static u64 nw_fix_slice_levbits;
+
+void nw_fix_slice_models_before(void)
+{
+    static u8 list[NW_FIX_MODELS + 1];
+    if (!nw_profile.bug_fixes || (Level != NW_FIX_WIZARDS_LEVEL && Level != NW_FIX_WEATHERING_LEVEL) ||
+        !LDATA->clist) {
+        return;
+    }
+    int n = 0;
+    while (LDATA->clist[n] != 0xFF && LDATA->clist[n] != NW_FIX_CRASH_LEGS && n < NW_FIX_MODELS - 1) {
+        list[n] = LDATA->clist[n];
+        n++;
+    }
+    if (LDATA->clist[n] != 0xFF) {
+        return;
+    }
+    NW_DEVIATION(bug_fixes);
+    list[n] = NW_FIX_CRASH_LEGS;
+    list[n + 1] = 0xFF;
+    nw_fix_slice_clist = LDATA->clist;
+    LDATA->clist = list;
+    for (struct animlist *a = CData[0].anim; a->file; a++) {
+        if (a->action == 0x10 && SDL_strcmp(a->file, "f\\cuttop") == 0 && !(a->levbits & LBIT)) {
+            nw_fix_slice_anim = a;
+            nw_fix_slice_levbits = a->levbits;
+            a->levbits |= LBIT;
+        }
+    }
+}
+
+void nw_fix_slice_models_after(void)
+{
+    if (nw_fix_slice_clist) {
+        LDATA->clist = nw_fix_slice_clist;
+        nw_fix_slice_clist = NULL;
+    }
+    if (nw_fix_slice_anim) {
+        nw_fix_slice_anim->levbits = nw_fix_slice_levbits;
+        nw_fix_slice_anim = NULL;
+    }
+}
+
+void nw_fix_music_loops(void)
+{
+    nw_nusound_set_seamless_music(nw_profile.bug_fixes);
 }

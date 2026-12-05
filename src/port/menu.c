@@ -339,6 +339,17 @@ static void nw_menu_update_draw(struct cursor_s *cursor)
     static char *install_title[6] = {
         "UPDATE NOW?", "METTRE A JOUR?", "JETZT AKTUALISIEREN?", "AGGIORNARE ORA?", "ACTUALIZAR AHORA?", "NU BIJWERKEN?",
     };
+#ifdef NW_SWITCH
+    /* The Switch port downloads inside the game, checks the file and asks before restarting. */
+    static char *install_text[6][3] = {
+        { "NUWORLD DOWNLOADS THE NEW VERSION", "AND CHECKS IT BEFORE INSTALLING IT.", "YOUR SAVES AND SETTINGS STAY." },
+        { "NUWORLD TELECHARGE LA NOUVELLE", "VERSION ET LA VERIFIE AVANT.", "TES SAUVEGARDES ET REGLAGES RESTENT." },
+        { "NUWORLD LAEDT DIE NEUE VERSION", "UND PRUEFT SIE VOR DEM EINBAU.", "SPIELSTAENDE UND EINSTELLUNGEN BLEIBEN." },
+        { "NUWORLD SCARICA LA NUOVA VERSIONE", "E LA CONTROLLA PRIMA DI INSTALLARLA.", "SALVATAGGI E IMPOSTAZIONI RESTANO." },
+        { "NUWORLD DESCARGA LA NUEVA VERSION", "Y LA COMPRUEBA ANTES DE INSTALAR.", "TUS PARTIDAS Y AJUSTES SE CONSERVAN." },
+        { "NUWORLD DOWNLOADT DE NIEUWE VERSIE", "EN CONTROLEERT HAAR EERST.", "JE SAVES EN INSTELLINGEN BLIJVEN." },
+    };
+#else
     static char *install_text[6][3] = {
         { "NUWORLD CLOSES, DOWNLOADS THE NEW", "VERSION AND STARTS AGAIN.", "YOUR SAVES AND SETTINGS STAY." },
         { "NUWORLD SE FERME, TELECHARGE LA", "NOUVELLE VERSION ET REDEMARRE.", "TES SAUVEGARDES ET REGLAGES RESTENT." },
@@ -347,8 +358,13 @@ static void nw_menu_update_draw(struct cursor_s *cursor)
         { "NUWORLD SE CIERRA, DESCARGA LA NUEVA", "VERSION Y SE REINICIA.", "TUS PARTIDAS Y AJUSTES SE CONSERVAN." },
         { "NUWORLD SLUIT, DOWNLOADT DE NIEUWE", "VERSIE EN START OPNIEUW.", "JE SAVES EN INSTELLINGEN BLIJVEN." },
     };
+#endif
     static char *install[6] = { "UPDATE", "METTRE A JOUR", "AKTUALISIEREN", "AGGIORNA", "ACTUALIZAR", "BIJWERKEN" };
+#ifdef NW_SWITCH
+    bool installs = true; /* a build that cannot install says so in the box that follows, not here */
+#else
     bool installs = nw_update_installs();
+#endif
     f32 x = 0.0f, y = -0.36f;
     s32 i = 0;
     nw_menu_confirm_text(installs ? install_title[lang] : title[lang], 0, 0.65f, 0.6f, 28);

@@ -6,47 +6,47 @@
 
 #define NW_CRASH_MOVEMENT(SW, FLAG, VAL) \
     SW(jump_fall, "Crash 4 jump arc", true, "Crash 4 jump: quick launch, soft apex, fall speeds up") \
-    VAL(jump_float, "Apex float %", 65, 0, 200, "hang time at the apex") \
+    VAL(jump_float, "Apex float %", 50, 0, 200, "hang time at the apex") \
     VAL(jump_weight, "Fall weight %", 100, 100, 200, "how fast the fall speeds up") \
-    VAL(jump_height, "Jump height %", 110, 100, 130, "jump height, % of PS2") \
+    VAL(jump_height, "Jump height %", 100, 100, 130, "jump height, % of PS2") \
     SW(jump_distance, "Predictable jump distance", false, "any stick tilt in the air is full speed") \
     VAL(air_accel, "Air acceleration %", 200, 100, 400, "% of PS2") \
     SW(air_momentum, "Air momentum", false, "keeps some speed in the air with the stick released") \
-    VAL(air_drift, "Momentum kept %", 75, 0, 100, "share of the PS2 air slowdown skipped") \
+    VAL(air_drift, "Momentum kept %", 80, 0, 100, "share of the PS2 air slowdown skipped") \
     SW(dash_jump, "Crash Dash jump momentum", false, "jump out of a Crash Dash keeps its speed") \
-    VAL(dash_kept, "Dash speed kept %", 100, 0, 100, "share of dash speed kept until landing") \
+    VAL(dash_kept, "Dash speed kept %", 0, 0, 100, "share of dash speed kept until landing") \
     SW(run_speed, "Faster run", false, "faster run and Crash Dash, quicker acceleration") \
     VAL(run_top, "Top speed %", 120, 100, 150, "% of PS2") \
     VAL(run_accel, "Acceleration %", 150, 100, 300, "% of PS2") \
-    SW(grip, "Grip", true, "less sliding on stops and turns, except on ice") \
+    SW(grip, "Grip", false, "less sliding on stops and turns, except on ice") \
     VAL(grip_turn, "Turn grip %", 175, 100, 500, "% of PS2") \
     VAL(grip_brake, "Braking %", 180, 100, 400, "% of PS2") \
     SW(long_spin, "Longer spin", false, "longer spin attack") \
     VAL(spin_ms, "Spin length ms", 400, 320, 600, "PS2: 320") \
     SW(spin_fruit, "Spin collects fruit", true, "a spin collects wumpa fruit instead of knocking it away") \
     SW(slide, "Crash slide", true, "faster slide when out of running") \
-    VAL(slide_speed, "Slide speed %", 150, 100, 300, "% of PS2") \
-    VAL(slide_ms, "Slide length ms", 350, 300, 600, "PS2: 467") \
+    VAL(slide_speed, "Slide speed %", 120, 100, 300, "% of PS2") \
+    VAL(slide_ms, "Slide length ms", 450, 300, 600, "PS2: 467") \
     FLAG(slide_keep, "Keep speed after it", false, "slide speed carries on instead of stopping") \
     FLAG(slide_cancel, "Let go to stand up", false, "releasing crouch ends the slide") \
     VAL(slide_min_ms, "Shortest slide ms", 300, 0, 400, "minimum length when crouch is released") \
-    VAL(slide_jump, "Slide jump speed kept %", 50, 0, 100, "share of slide speed kept when jumping out of it") \
-    VAL(slide_steer, "Slide steering deg/s", 210, 0, 720, "turn speed toward the stick while sliding; PS2: 0") \
+    VAL(slide_jump, "Slide jump speed kept %", 25, 0, 100, "share of slide speed kept when jumping out of it") \
+    VAL(slide_steer, "Slide steering deg/s", 114, 0, 720, "turn speed toward the stick while sliding; PS2: 0") \
     SW(slide_spin, "Crash slide spin", true, "a spin out of a slide keeps its speed and leans forward") \
-    VAL(slide_spin_kept, "Spin speed %", 110, 50, 150, "% of the slide's speed, held while the spin lasts") \
+    VAL(slide_spin_kept, "Spin speed %", 95, 50, 150, "% of the slide's speed, held while the spin lasts") \
     VAL(slide_spin_late_ms, "Late spin ms", 10, 0, 300, "how long after the slide a spin still counts") \
     VAL(slide_spin_steer, "Steering %", 2, 0, 100, "turn speed, % of his normal turning") \
     VAL(slide_spin_jump, "Jump speed kept %", 0, 0, 100, "share of its speed kept when jumping out of it") \
     VAL(slide_spin_lean, "Lean deg", 35, 0, 45, "forward tilt while spinning") \
     VAL(slide_spin_bank, "Bank deg", 10, 0, 45, "sideways tilt into a turn while steering") \
-    SW(edge_grip, "Edge grip", true, "no sliding off beveled platform edges") \
+    SW(edge_grip, "Edge grip", false, "no sliding off beveled platform edges") \
     VAL(edge_reach, "Edge reach %", 55, 45, 90, "how far past an edge he can stand, % of his radius; PS2: 45") \
     SW(line_2d, "Hold 2D line", false, "stays on the entry line in side-on sections") \
     VAL(line_pull, "Line pull %", 100, 0, 100, "pull back to the line") \
     SW(hazard_hitboxes, "Fair hazard hitboxes", false, "deadly hitboxes match their models") \
     VAL(hazard_enemy, "Enemy reach %", 80, 50, 100, "% of PS2") \
     VAL(hazard_fire, "Fire and steam reach %", 50, 25, 100, "share of his radius that counts against fire and steam") \
-    SW(air_jump, "Double jump at any height", true, "double jump at any fall speed") \
+    SW(air_jump, "Double jump at any height", false, "double jump at any fall speed") \
     FLAG(air_jump_ledge, "Off ledges and bars", true, "also after walking off a ledge or dropping off bars") \
     FLAG(air_jump_free, "Before it is earned", false, "also before the power is earned") \
     VAL(air_jump_fall, "Max fall speed", 12, 5, 12, "max fall speed, units/s; PS2: 5, 12: any")
@@ -173,12 +173,15 @@ typedef struct NwFireflyMovement {
     VAL(pitch_response, "Pitch response %", 200, 100, 500, "pitch speed, % of PS2") \
     VAL(bank_response, "Bank response %", 230, 100, 400, "bank speed, % of PS2") \
     FLAG(push_dive, "Push to dive", false, "stick forward dives, as on PS2; off: forward climbs") \
-    SW(speed, "Glider speed", true, "flight speed") \
+    SW(speed, "Glider speed", false, "flight speed") \
     VAL(flight_speed, "Speed %", 150, 50, 200, "flight speed %") \
     SW(aim, "Shots on the reticle", false, "shots fly to the reticle in Tornado Alley") \
     VAL(aim_assist, "Assist cone deg", 3, 0, 10, "shots pull to enemies this close to the reticle; 0: off") \
     SW(fire, "Fire rate", false, "the gun fires as fast as set below") \
-    VAL(fire_rate, "Shots per second", 10, 5, 30, "PS2: 8.3, 8.6 at 60 Hz")
+    VAL(fire_rate, "Shots per second", 30, 5, 30, "PS2: 8.3, 8.6 at 60 Hz") \
+    SW(bullets, "Shot speed and reach", true, "shots fly as fast and as far as set below") \
+    VAL(bullet_speed, "Shot speed %", 100, 50, 300, "distance a shot covers each frame, % of PS2") \
+    VAL(bullet_reach, "Shot reach %", 130, 50, 300, "distance a shot flies before it vanishes, % of PS2")
 
 typedef struct NwPlaneMovement {
     NW_PLANE_MOVEMENT(NW_CRASH_BOOL, NW_CRASH_BOOL, NW_CRASH_INT)

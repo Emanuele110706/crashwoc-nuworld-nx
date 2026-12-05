@@ -52,6 +52,9 @@ typedef struct NwSettings {
     int voice_volume;
     bool discord;
     bool updates;
+#ifdef NW_SWITCH
+    bool updates_asked; /* the first-start question was answered; until then nothing goes online */
+#endif
     char log[64];
     bool gl_debug;
     bool minidump;
@@ -78,7 +81,8 @@ void nw_settings_defaults(NwSettings *s);
 bool nw_settings_equal(const NwSettings *a, const NwSettings *b);
 /* Smokey and the Bandicoot: its sky is black, only full fog hides it. */
 #define NW_SETTINGS_SKYLESS_LEVEL 3
-/* Entering that level sets fog to 100 and keeps the player's in *kept (-1 none); leaving puts it back. */
+#define NW_SETTINGS_FAHRENHEIT_LEVEL 15
+/* Entering these levels sets fog to 100 and keeps the player's in *kept (-1 none); leaving puts it back. */
 void nw_settings_level_fog(NwSettings *s, int level, int *kept);
 /* "auto" (0), "W:H" or a ratio, quoted or not. */
 bool nw_settings_aspect(const char *value, float *out);
