@@ -11,6 +11,8 @@ another file, nor for another release (an old, vulnerable build passed off as th
   nxsign.py sign TAG FILE           prints the signature (128 hex digits); the key comes from the environment
                                     variable NW_UPDATE_SIGNING_KEY (the release workflow does this)
   nxsign.py verify TAG FILE SIG PUB checks a signature (SIG: a file or the hex text; PUB: 64 hex digits)
+  nxsign.py check HEADER            checks that the private key in NW_UPDATE_SIGNING_KEY belongs to one of the
+                                    public keys in HEADER (update_key.h), so the builds will accept what it signs
 
 Needs the "cryptography" package (pip install cryptography).
 """
@@ -18,6 +20,7 @@ import argparse
 import base64
 import hashlib
 import os
+import re
 import sys
 
 from cryptography.exceptions import InvalidSignature
@@ -97,6 +100,21 @@ def verify(args) -> None:
     print("nxsign: the signature is good")
 
 
+def check(args) -> None:
+    with open(args.header, "r", encoding="utf-8") as f:
+        text = f.read()
+    table = text[text.index("nw_nxup_keys"):]
+    table = table[table.index("{") + 1:table.index("};")]
+    rows = [bytes(int(b, 16) for b in re.findall(r"0x([0-9a-fA-F]{2})", row)) for row in re.findall(r"\{([^}]*)\}", table)]
+    ours = public_raw(private_from_environment())
+    for slot, row in enumerate(rows):
+        if row == ours:
+            print(f"nxsign: the signing key matches slot {slot} of {args.header} ({ours.hex()[:8]}...)")
+            return
+    sys.exit(f"nxsign: {KEY_VARIABLE} does not belong to any public key in {args.header}: the builds would refuse "
+             "what it signs. Put its public half there (`nxsign.py keygen` prints both halves).")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -111,6 +129,9 @@ def main() -> None:
     p.add_argument("sig")
     p.add_argument("pub")
     p.set_defaults(run=verify)
+    p = sub.add_parser("check")
+    p.add_argument("header")
+    p.set_defaults(run=check)
     args = parser.parse_args()
     args.run(args)
 

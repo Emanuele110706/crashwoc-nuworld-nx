@@ -114,6 +114,18 @@ jobs:
       - name: Errors
         if: failure()
         run: grep -E "error|undefined reference|FAILED" build.log | sort -u | head -300 || true
+      # The updater's signing key (secret NW_UPDATE_SIGNING_KEY) must belong to the public key built into the .nro,
+      # or updates signed with it would be refused. Checked on every build that can see the secret.
+      - name: Signing key matches the build
+        env:
+          NW_UPDATE_SIGNING_KEY: ${{ secrets.NW_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$NW_UPDATE_SIGNING_KEY" ]; then
+            echo "::notice::No NW_UPDATE_SIGNING_KEY here: the key check is skipped (a release would stop)."
+            exit 0
+          fi
+          python3 -m pip install --break-system-packages cryptography
+          python3 tools/nxsign.py check src/platform/switch/update_key.h
       # NuWorld downloads its level previews on PC; the Switch has no network code, so they ship in the zip.
       - name: Package
         if: success()
@@ -157,6 +169,7 @@ jobs:
         run: |
           TAG="${TAG_INPUT:-$GITHUB_REF_NAME}"
           python3 -m pip install --break-system-packages cryptography
+          python3 tools/nxsign.py check src/platform/switch/update_key.h
           python3 tools/nxsign.py sign "$TAG" NuWorld.nro > NuWorld.nro.sig
           test "$(wc -c < NuWorld.nro.sig)" -eq 129
           echo "Signed $TAG: $(sha512sum NuWorld.nro | cut -c1-16)..."
