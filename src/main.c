@@ -1886,6 +1886,10 @@ static int nw_setup(const char *data_dir, int max_frames, NwPlatform *window)
     NwWizard *wizard = nw_wizard_create(platform.window, root);
     NwWizardResult result = wizard ? NW_WIZARD_OPEN : NW_WIZARD_QUIT;
     int frames = 0;
+#ifdef NW_SWITCH
+    SDL_Gamepad *pad = NULL; /* the setup is used with the controller too, not only the touchscreen */
+    bool first = true;
+#endif
     while (result == NW_WIZARD_OPEN) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -1894,6 +1898,15 @@ static int nw_setup(const char *data_dir, int max_frames, NwPlatform *window)
             if (event.type == SDL_EVENT_QUIT) {
                 result = NW_WIZARD_QUIT;
             }
+#ifdef NW_SWITCH
+            if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
+                pad = SDL_OpenGamepad(event.gdevice.which);
+            } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad &&
+                       SDL_GetGamepadID(pad) == event.gdevice.which) {
+                SDL_CloseGamepad(pad);
+                pad = NULL;
+            }
+#endif
         }
         if (SDL_GetWindowFlags(platform.window) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(10);
@@ -1905,6 +1918,10 @@ static int nw_setup(const char *data_dir, int max_frames, NwPlatform *window)
         glViewport(0, 0, width, height);
         glClearColor(0.05f, 0.08f, 0.16f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#ifdef NW_SWITCH
+        nw_ui_pad_cursor(pad, first, 0.5f, 0.5f); /* the cursor starts in the middle */
+        first = false;
+#endif
         nw_ui_begin();
         if (result == NW_WIZARD_OPEN) {
             result = nw_wizard_draw(wizard);
@@ -1917,6 +1934,11 @@ static int nw_setup(const char *data_dir, int max_frames, NwPlatform *window)
         }
     }
 
+#ifdef NW_SWITCH
+    if (pad) {
+        SDL_CloseGamepad(pad);
+    }
+#endif
     nw_wizard_destroy(wizard);
     nw_ui_shutdown();
     SDL_free(root);

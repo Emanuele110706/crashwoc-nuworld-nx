@@ -208,8 +208,10 @@ static void nw_wizard_switch_notes(void)
 {
     nw_wizard_heading("Nintendo Switch");
     ImGui::Bullet();
-    ImGui::TextWrapped("Overclock recommended: set the CPU to 1785 MHz and the GPU to 921 MHz with sys-clk (or a "
-                       "similar tool) for a steady 60 fps. At stock clocks the busiest levels can slow down.");
+    ImGui::TextWrapped("On this screen: the left stick moves the cursor and A clicks (or tap the touchscreen).");
+    ImGui::Bullet();
+    ImGui::TextWrapped("Overclock recommended: set the CPU to 1683 MHz with sys-clk (or a similar tool), GPU and "
+                       "memory at their stock clocks. At stock clocks the busiest levels can slow down.");
     ImGui::Bullet();
     ImGui::TextWrapped("L3 + R3 open and close the debug menu (settings, level select, N. Hanced Movement). In the "
                        "menu: left stick moves the cursor, A clicks, right stick scrolls, B closes it.");
