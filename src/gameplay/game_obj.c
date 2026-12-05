@@ -94,7 +94,7 @@ void AddProjectile(struct nuvec_s *src, struct nuvec_s *dst, struct nuvec_s *mom
 s32 WumpaCollisions(struct obj_s *obj)
 {
     struct creature_s *c = &Character[0];
-    const NwCrashMovement *m = nw_foot(c);
+    const NwCrashMovement *m = nw_character(c);
     if (obj != &c->obj || !(obj->attack & 2) || !m->spin_fruit) {
         return WumpaCollisions__retail(obj);
     }

@@ -34,12 +34,14 @@
 #define NW_IRX_PATH 600
 #define NW_IRX_SPOT 0x7f /* LoopInfo of a resident sample's transfer */
 #define NW_IRX_VAG_HEADER 0x30
+#define NW_IRX_LEAD_MAX 0x10000
 #define NW_IRX_REVERB_END 0xfffff /* a reverb work area's end; below the other core's, 0xdffff */
 #define NW_IRX_ALL_VOICES 0xffffff
 
 static NwIrx irx;
 static SDL_AtomicInt nw_irx_instant;
 static float nw_irx_skip, nw_irx_quiet, nw_irx_rise;
+static bool nw_irx_seamless;
 
 /* cd_dat: the DAT under the drive head (NULL once the game moved it); cd_done/dma_done 0: none in flight. */
 static struct {
@@ -57,6 +59,7 @@ static struct {
     uint64_t cd_since;
     uint64_t cd_done;
     uint64_t dma_done;
+    uint32_t loop_seek[NW_IRX_CHANNELS];
 } iop;
 
 static void nw_irx_string(char *dst, size_t size, const uint16_t *p, int length)
@@ -536,6 +539,34 @@ static const ADPCMFILE *nw_irx_file(int ix)
     return ix >= 0 && ix < NW_IRX_FILES ? &irx.ADPCM_FileInfo[ix] : &missing;
 }
 
+static bool nw_irx_silent(const uint8_t *b)
+{
+    for (int i = 2; i < NW_ADPCM_BLOCK; i++) {
+        if (b[i]) {
+            return false;
+        }
+    }
+    return (b[0] & 0xf0) == 0 && b[1] == 0;
+}
+
+static uint32_t nw_irx_loop_seek(int idx)
+{
+    static uint8_t lead[NW_IRX_LEAD_MAX];
+    const ADPCMFILE *f = nw_irx_file(idx);
+    uint32_t n = f->size < sizeof(lead) ? f->size : (uint32_t)sizeof(lead), at = NW_IRX_VAG_HEADER;
+
+    if (!nw_irx_seamless || !f->datfile || !f->datfile->file ||
+        SDL_strncasecmp(irx.ADPCM_FileNames[idx].Filename, "SFX\\MUSIC\\", 10) != 0 ||
+        nw_vfs_seek(f->datfile->file, (int64_t)f->lsn * NW_IRX_SECTOR, 0) < 0 ||
+        nw_vfs_read(f->datfile->file, lead, n) != (int64_t)n) {
+        return NW_IRX_VAG_HEADER;
+    }
+    while (at + 2 * NW_ADPCM_BLOCK <= n && nw_irx_silent(lead + at) && nw_irx_silent(lead + at + NW_ADPCM_BLOCK)) {
+        at += NW_ADPCM_BLOCK;
+    }
+    return at;
+}
+
 static int OpenADPCMFile(int Stream, int idx)
 {
     STREAMDATA *s = &irx.StreamBuffer[Stream];
@@ -549,6 +580,7 @@ static int OpenADPCMFile(int Stream, int idx)
         return 1;
     }
     s->FileRemainder = f->size - NW_IRX_VAG_HEADER;
+    iop.loop_seek[Stream] = s->LoopInfo == 0 ? nw_irx_loop_seek(idx) : NW_IRX_VAG_HEADER;
     return 0;
 }
 
@@ -607,6 +639,11 @@ void nw_nusound_skip(float seconds, float quiet, float rise)
     nw_irx_skip = seconds;
     nw_irx_quiet = quiet;
     nw_irx_rise = rise;
+}
+
+void nw_nusound_set_seamless_music(bool on)
+{
+    nw_irx_seamless = on;
 }
 
 static int nw_irx_cd_read(int lsn, int sectors, uint8_t *dst)
@@ -669,7 +706,7 @@ static void _CdHandleEvent(void)
             irx.cd_stage = 0;
         } else {
             if (irx.cd_readptr >= irx.cd_filelen) {
-                irx.cd_readptr = NW_IRX_VAG_HEADER;
+                irx.cd_readptr = (int)iop.loop_seek[irx.cd_stream];
             }
             int start = irx.cd_readptr, end = irx.cd_readptr + irx.cd_dataleft;
             if ((start & (NW_IRX_SECTOR - 1)) == 0) {
@@ -737,7 +774,8 @@ static void cdend10(int moo)
         s->IOPCurrentAddress[irx.ldd_remain - 0x1f] = 0;
     }
     /* modulo the data: a stream shorter than the read wrapped more than once (retail runs past the file's end) */
-    s->FileSeek = (uint32_t)((irx.ldd_size - irx.ldd_remain) % (s->FileSize - NW_IRX_VAG_HEADER) + NW_IRX_VAG_HEADER);
+    uint32_t loop = iop.loop_seek[irx.cd_stream];
+    s->FileSeek = (uint32_t)((irx.ldd_size - irx.ldd_remain) % (s->FileSize - loop) + loop);
     s->FileRemainder = s->FileSize - s->FileSeek;
     irx.endfunc_load(1);
 }

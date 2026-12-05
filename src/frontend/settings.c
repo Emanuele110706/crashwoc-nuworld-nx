@@ -355,7 +355,9 @@ static const NwSettingKey nw_settings_keys[] = {
     { .table = "game", .name = "bug_fixes", .kind = NW_SETTING_BOOL, NW_FIELD(bug_fixes),
       .help = "true: fixes PS2 bugs: a body slam starting on the ground, an exit portal missed in a slide, the Firefly's "
               "goggles left behind in the victory dance, blurred character shadows, invisible spots in Crashteroids "
-              "that blow up Coco's ship, Crashteroids' time trial clock still there after stations are hit" },
+              "that blow up Coco's ship, Crashteroids' time trial clock still there after stations are hit, half a "
+              "second of silence each time the music loops, Crash's legs missing when he is cut in half in Wizards "
+              "and Lizards and Weathering Heights" },
     { .table = "game", .sub = "movement", .name = "monkey_bar_speed", .kind = NW_SETTING_INT,
       NW_FIELD(movement.monkey_bar_speed), .lo = 100, .hi = 500,
       .help = "100-500, Crash's monkey bar speed, % of PS2; N. Hanced: 335" },
@@ -491,7 +493,7 @@ bool nw_settings_equal(const NwSettings *a, const NwSettings *b)
 
 void nw_settings_level_fog(NwSettings *s, int level, int *kept)
 {
-    bool skyless = level == NW_SETTINGS_SKYLESS_LEVEL;
+    bool skyless = level == NW_SETTINGS_SKYLESS_LEVEL || level == NW_SETTINGS_FAHRENHEIT_LEVEL;
     if (skyless && *kept < 0) {
         *kept = s->fog;
         s->fog = 100;

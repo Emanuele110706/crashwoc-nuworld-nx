@@ -3,6 +3,8 @@
 #include "game/creature.h"
 #include "game/creature.retail.h"
 #include "gameplay/airindicator.h"
+#include "gameplay/bosscut.h"
+#include "gameplay/fixes.h"
 #include "gameplay/gems.h"
 #include "gameplay/ground.h"
 #include "gameplay/hubcrunch.h"
@@ -27,6 +29,13 @@ void MovePlayer(struct creature_s *c, struct nupad_s *pad)
     nw_crunch_push(c);
 }
 
+void PlayerStartPos(struct creature_s *c, struct nuvec_s *pos)
+{
+    nw_boss_cut_start_before();
+    PlayerStartPos__retail(c, pos);
+    nw_boss_cut_start_after();
+}
+
 void CloseCreatures(void)
 {
     nw_crunch_close();
@@ -38,7 +47,9 @@ void CloseCreatures(void)
 
 void LoadCharacterModels(void)
 {
+    nw_fix_slice_models_before();
     LoadCharacterModels__retail();
+    nw_fix_slice_models_after();
     nw_ground_loaded();
     nw_gems_models();
 }

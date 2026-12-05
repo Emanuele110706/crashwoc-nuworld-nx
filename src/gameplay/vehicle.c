@@ -85,8 +85,16 @@ void DrawTorpedoTarget(void)
 s32 CollideGliderBullets(struct nuvec_s *pos, f32 radius, s32 enemy, f32 yscale, s32 debris, s32 reflect)
 {
     s32 hit;
-    if (!nw_space_collide(pos, radius, enemy, yscale, debris, reflect, &hit)) {
+    if (!nw_space_collide(pos, radius, enemy, yscale, debris, reflect, &hit) &&
+        !nw_plane_collide(pos, radius, enemy, yscale, debris, reflect, &hit)) {
         hit = CollideGliderBullets__retail(pos, radius, enemy, yscale, debris, reflect);
     }
     return hit;
+}
+
+void GliderBulletsHitThings(struct GLIDERSTRUCT *glider)
+{
+    if (!nw_plane_hit_things(glider)) {
+        GliderBulletsHitThings__retail(glider);
+    }
 }

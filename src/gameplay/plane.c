@@ -27,6 +27,7 @@ extern f32 TORNSeekTiltXTimeNonZero;
 extern f32 SeekTiltZZero;
 extern f32 SeekTiltZNonZero;
 extern f32 Level_GliderSpeed;
+extern f32 WBBULLETSPEED;
 extern f32 WBTILTXSCALE;
 extern f32 WBTILTZSCALE;
 extern s32 FlyingLevelExtro;
@@ -46,6 +47,7 @@ void SeekAngHalfLife360f(f32 *dest, f32 target, f32 halflife, f32 dt);
 #define NW_PLANE_PITCH_HALF 0.2f
 #define NW_PLANE_PAD_UP 0x1000u
 #define NW_PLANE_PAD_DOWN 0x4000u
+#define NW_PLANE_SHOTS 64
 
 static bool nw_plane_level(void)
 {
@@ -212,19 +214,44 @@ static void nw_plane_aim(struct gliderbullet_s *b)
 
 static float nw_plane_frames;
 
+static bool nw_plane_shots(void)
+{
+    return nw_profile.movement.plane.bullets && (Level == NW_PLANE_TORNADO || Level == NW_PLANE_BOSS);
+}
+
+static void nw_plane_shot(struct gliderbullet_s *b, const NwPlaneMovement *m)
+{
+    if (Level != NW_PLANE_BOSS) {
+        float k = m->bullet_speed / 100.0f;
+        b->vel = (struct nuvec_s){ b->vel.x * k, b->vel.y * k, b->vel.z * k };
+    }
+    b->life = (s16)fmaxf(1.0f, roundf(b->life * (float)m->bullet_reach / (float)m->bullet_speed));
+    b->lastlife = b->life + 1;
+}
+
 bool nw_plane_fire(struct GLIDERSTRUCT *g, struct nupad_s *pad)
 {
     const NwPlaneMovement *m = &nw_profile.movement.plane;
     bool aim = m->aim && Level == NW_PLANE_TORNADO;
     bool fire = m->fire && (Level == NW_PLANE_TORNADO || Level == NW_PLANE_BOSS);
-    if (!aim && !fire) {
+    bool tune = nw_plane_shots();
+    if (!aim && !fire && !tune) {
         return false;
     }
     s32 shots = UsedGliderBulletNum;
     float left = g->FireTimer;
+    f32 boss_speed = WBBULLETSPEED;
+    if (tune && Level == NW_PLANE_BOSS) {
+        WBBULLETSPEED = boss_speed * m->bullet_speed / 100.0f;
+    }
     GliderFire__retail(g, pad);
+    WBBULLETSPEED = boss_speed;
     if (UsedGliderBulletNum != shots + 1) {
         return true;
+    }
+    if (tune) {
+        NW_DEVIATION(movement.plane.bullets);
+        nw_plane_shot(UsedGliderBulletList[shots], m);
     }
     if (aim) {
         NW_DEVIATION(movement.plane.aim);
@@ -236,6 +263,72 @@ bool nw_plane_fire(struct GLIDERSTRUCT *g, struct nupad_s *pad)
         float frames = floorf(nw_plane_frames + 0.001f);
         nw_plane_frames -= frames;
         g->FireTimer = (frames - 0.5f) * NW_HZ(0.02f, 0.016666668f);
+    }
+    return true;
+}
+
+static struct {
+    struct gliderbullet_s *shot;
+    struct nuvec_s end;
+} nw_plane_ends[NW_PLANE_SHOTS];
+static int nw_plane_nends;
+
+static int nw_plane_passes(void)
+{
+    const NwPlaneMovement *m = &nw_profile.movement.plane;
+    return nw_plane_shots() && m->bullet_speed > 100 ? (m->bullet_speed + 99) / 100 : 1;
+}
+
+static void nw_plane_keep_ends(void)
+{
+    nw_plane_nends = 0;
+    for (s32 i = 0; i < UsedGliderBulletNum && i < NW_PLANE_SHOTS; i++) {
+        struct gliderbullet_s *b = UsedGliderBulletList[i];
+        nw_plane_ends[nw_plane_nends].shot = b;
+        nw_plane_ends[nw_plane_nends++].end = (struct nuvec_s){ b->mtx._30, b->mtx._31, b->mtx._32 };
+    }
+}
+
+static void nw_plane_place(int pass, int passes)
+{
+    float back = 1.0f - (float)pass / (float)passes;
+    for (int i = 0; i < nw_plane_nends; i++) {
+        struct gliderbullet_s *b = nw_plane_ends[i].shot;
+        float t = b->life < b->lastlife - 1 ? back : 0.0f;
+        b->mtx._30 = nw_plane_ends[i].end.x - b->vel.x * t;
+        b->mtx._31 = nw_plane_ends[i].end.y - b->vel.y * t;
+        b->mtx._32 = nw_plane_ends[i].end.z - b->vel.z * t;
+    }
+}
+
+bool nw_plane_collide(struct nuvec_s *pos, float radius, int32_t enemy, float yscale, int32_t debris, int32_t reflect,
+                      int32_t *hit)
+{
+    int passes = nw_plane_passes();
+    if (passes < 2 || enemy || reflect) {
+        return false;
+    }
+    NW_DEVIATION(movement.plane.bullets);
+    nw_plane_keep_ends();
+    *hit = 0;
+    for (int pass = 1; pass <= passes; pass++) {
+        nw_plane_place(pass, passes);
+        *hit |= CollideGliderBullets__retail(pos, radius, enemy, yscale, debris, reflect);
+    }
+    return true;
+}
+
+bool nw_plane_hit_things(struct GLIDERSTRUCT *g)
+{
+    int passes = nw_plane_passes();
+    if (passes < 2) {
+        return false;
+    }
+    NW_DEVIATION(movement.plane.bullets);
+    nw_plane_keep_ends();
+    for (int pass = 1; pass <= passes; pass++) {
+        nw_plane_place(pass, passes);
+        GliderBulletsHitThings__retail(g);
     }
     return true;
 }
