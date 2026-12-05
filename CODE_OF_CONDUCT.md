@@ -1,5 +1,8 @@
 # Code of Conduct
 
+> [!NOTE]
+> This file comes from the original [NuWorld](https://github.com/denzi-gh/crashwoc-nuworld) project, copied unchanged: it describes contributing to NuWorld itself. For the Nintendo Switch port, use the [Issues of this repository](https://github.com/UluP-Labs/crashwoc-nuworld-nx/issues).
+
 NuWorld is a community project. Treat everyone in it with respect.
 
 ## Scope
