@@ -9,7 +9,7 @@ The whole game runs from start to end on a Switch 1 with homebrew (Atmosphère),
 2. Copy your disc image (PAL v1.03 / v2.01 or USA v1.00 / v1.01, `.iso` or `.bin` + `.cue`) to `sdmc:/switch/NuWorld/import/`.
 3. Open the Homebrew Menu from a game holding **R** (or use a forwarder), start NuWorld, press **Import**, then **Start game**.
 
-From 1.3 on NuWorld can update itself: it asks on the first start (say no and the console never goes online), and a new version is installed from the title menu with **L2**, after its signature is checked. See [Updates](https://github.com/UluP-Labs/crashwoc-nuworld-nx/blob/main/docs/switch.md#updates).
+From 1.3 on NuWorld can update itself: it asks on the first start (say no and the console never goes online), and a new version is installed from the title menu with **ZL**, after its signature is checked. See [Updates](https://github.com/UluP-Labs/crashwoc-nuworld-nx/blob/main/docs/switch.md#updates).
 
 Recommended: CPU 1683 MHz with sys-clk, GPU and memory at their stock clocks. The whole game plays like that: 60 fps in nearly every level, about 50 in the busiest (Crash and Burn, Compactor Reactor). **L3 + R3** open the debug menu.
 

@@ -84,7 +84,7 @@ On the first start NuWorld asks whether it may look for updates. **If you say no
 for the newest release of this repository (`switch-vX.Y`); GitHub sees your IP address, as any website does, and nothing
 else about you or your console is sent.
 
-When a newer version is out, the title menu says so. Press **L2** and choose **UPDATE**: NuWorld downloads the new
+When a newer version is out, the title menu says so. Press **ZL** (the PS2's L2) and choose **UPDATE**: NuWorld downloads the new
 `NuWorld.nro` into the folder of the running one, checks it, and only then replaces it, at the same path (so a
 forwarder keeps working). Your saves and settings are not touched. When it is done, **Restart now** closes NuWorld and
 asks the homebrew menu to start the new one; if that does not happen, start it yourself.
@@ -116,12 +116,13 @@ The game plays with the Joy-Con or a Pro Controller like on a PS2 pad.
 | A | Click |
 | Right stick | Scroll |
 | B | Close the menu |
+| ZL on the title menu | Install a new version, when the menu says one is out ([Updates](#updates)) |
 
 Names are entered with the game's own button grid, not the Switch keyboard.
 
 ## Known issues
 
-- Crash and Burn runs at about 40 fps.
+- Crash and Burn and Compactor Reactor run at about 50 fps with the recommended overclock.
 - The Discord and the feedback links do nothing on the Switch. The PC version's updater is replaced by the one in [Updates](#updates).
 
 ## Building

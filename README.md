@@ -50,6 +50,9 @@ NuWorld, which runs the game's own code rebuilt from the
 Get `NuWorld-Switch.zip` from the [latest release](https://github.com/UluP-Labs/crashwoc-nuworld-nx/releases/latest),
 extract it to the root of your SD card, and follow the [install guide](docs/switch.md) (it also covers the forwarder, the overclock and the controls).
 
+From 1.3 on, NuWorld can update itself: it asks on the first start (say no and the console never goes online), and
+installs a new version from the title menu with **ZL** only after checking its signature. See [Updates](docs/switch.md#updates).
+
 > [!IMPORTANT]
 > Official downloads are only on this repository's [Releases page](https://github.com/UluP-Labs/crashwoc-nuworld-nx/releases). This project does not include or distribute any game files: you need your own copy of the game. Packages on third-party stores (for example NSZ files with the game already inside) are not made by UluP Labs, even if they use our name.
 
