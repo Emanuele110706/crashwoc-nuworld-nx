@@ -107,7 +107,8 @@ example `1.2.9`), or configure with `-DNW_PORT_VERSION=1.2.9`.
 
 ## Controls
 
-The game plays with the Joy-Con or a Pro Controller like on a PS2 pad.
+The game plays with the Joy-Con or a Pro Controller like on a PS2 pad. The first-time setup screen and the debug
+menu take the controller as a mouse (left stick, A, right stick below), or the touchscreen in handheld mode.
 
 | Buttons | Action |
 |---|---|

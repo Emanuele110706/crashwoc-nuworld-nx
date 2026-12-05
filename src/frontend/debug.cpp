@@ -516,69 +516,12 @@ static void nw_debug_prompt_frame(void)
 }
 
 #ifdef NW_SWITCH
-/* The Switch has no keyboard or mouse, and Dear ImGui's keyboard and gamepad navigation never took the Joy-Con
- * there: the menu gets a mouse instead. Left stick: the cursor (Dear ImGui draws it); A: left click; right stick:
- * scroll; D-pad: arrow keys (sliders, lists); B: closes the menu. */
+/* The menu takes the controller as a mouse (nw_ui_pad_cursor); B closes it. */
 static void nw_debug_pad(bool opened)
 {
-    ImGuiIO &io = ImGui::GetIO();
-    SDL_Gamepad *pad = nw_input_gamepad_handle();
-    static float mx = 120.0f, my = 12.0f;
-    static bool held[6];
-    static uint64_t last;
-    uint64_t now_ns = SDL_GetTicksNS();
-    float dt = last ? (float)(now_ns - last) / 1e9f : 0.0f;
-    last = now_ns;
-    dt = SDL_min(dt, 0.1f);
-    io.MouseDrawCursor = true;
-    if (opened) {
-        mx = io.DisplaySize.x > 0.0f ? io.DisplaySize.x * 0.1f : 120.0f;
-        my = 12.0f;
-        last = 0;
-    }
-    if (!pad) {
-        return;
-    }
-    float lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
-    float ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
-    float ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
-    float speed = 900.0f * (io.DisplaySize.y > 0.0f ? io.DisplaySize.y / 720.0f : 1.0f);
-    if (SDL_fabsf(lx) > 0.15f) {
-        mx += lx * SDL_fabsf(lx) * speed * dt;
-    }
-    if (SDL_fabsf(ly) > 0.15f) {
-        my += ly * SDL_fabsf(ly) * speed * dt;
-    }
-    if (io.DisplaySize.x > 0.0f) {
-        mx = SDL_clamp(mx, 0.0f, io.DisplaySize.x - 1.0f);
-        my = SDL_clamp(my, 0.0f, io.DisplaySize.y - 1.0f);
-    }
-    io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
-    io.AddMousePosEvent(mx, my);
-    if (SDL_fabsf(ry) > 0.2f) {
-        io.AddMouseWheelEvent(0.0f, -ry * dt * 12.0f);
-    }
-    bool now[6] = {
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST), /* A */
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP),
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
-        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH), /* B */
-    };
-    static const ImGuiKey arrows[4] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow };
-    if (now[0] != held[0]) {
-        io.AddMouseButtonEvent(0, now[0]);
-    }
-    for (int i = 0; i < 4; i++) {
-        if (now[i + 1] != held[i + 1]) {
-            io.AddKeyEvent(arrows[i], now[i + 1]);
-        }
-    }
-    if (now[5] && !held[5] && !opened) {
+    if (nw_ui_pad_cursor(nw_input_gamepad_handle(), opened, 0.1f, 0.02f) && !opened) {
         nw_debug_set_shown(false);
     }
-    SDL_memcpy(held, now, sizeof(held));
 }
 #endif
 

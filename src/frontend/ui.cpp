@@ -155,6 +155,88 @@ void nw_ui_shutdown(void)
     nw_ui_window = NULL;
 }
 
+#ifdef NW_SWITCH
+bool nw_ui_pad_cursor(SDL_Gamepad *pad, bool reset, float x, float y)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    static float mx = 120.0f, my = 12.0f, place_x, place_y;
+    static bool held[6], place;
+    static uint64_t last;
+    uint64_t now_ns = SDL_GetTicksNS();
+    float dt = last ? (float)(now_ns - last) / 1e9f : 0.0f;
+    last = now_ns;
+    dt = SDL_min(dt, 0.1f);
+    io.MouseDrawCursor = true;
+    if (reset) { /* placed as soon as the screen size is known (not before the first frame) */
+        place = true;
+        place_x = x;
+        place_y = y;
+    }
+    bool moved = false;
+    if (place && io.DisplaySize.x > 0.0f) {
+        mx = io.DisplaySize.x * place_x;
+        my = io.DisplaySize.y * place_y;
+        last = 0;
+        place = false;
+        moved = true;
+    } else if (!place && ImGui::IsMousePosValid(&io.MousePos)) {
+        mx = io.MousePos.x; /* a tap on the touchscreen moves the cursor too */
+        my = io.MousePos.y;
+    }
+    if (!pad) {
+        if (moved) {
+            io.AddMousePosEvent(mx, my);
+        }
+        return false;
+    }
+    float lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+    float ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+    float ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
+    float speed = 900.0f * (io.DisplaySize.y > 0.0f ? io.DisplaySize.y / 720.0f : 1.0f);
+    if (SDL_fabsf(lx) > 0.15f) {
+        mx += lx * SDL_fabsf(lx) * speed * dt;
+        moved = true;
+    }
+    if (SDL_fabsf(ly) > 0.15f) {
+        my += ly * SDL_fabsf(ly) * speed * dt;
+        moved = true;
+    }
+    if (io.DisplaySize.x > 0.0f) {
+        mx = SDL_clamp(mx, 0.0f, io.DisplaySize.x - 1.0f);
+        my = SDL_clamp(my, 0.0f, io.DisplaySize.y - 1.0f);
+    }
+    if (moved) { /* only when the stick moves, so a finger on the touchscreen is not pulled back */
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(mx, my);
+    }
+    if (SDL_fabsf(ry) > 0.2f) {
+        io.AddMouseWheelEvent(0.0f, -ry * dt * 12.0f);
+    }
+    bool now[6] = {
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST), /* A */
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH), /* B */
+    };
+    static const ImGuiKey arrows[4] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow };
+    if (now[0] != held[0]) {
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        io.AddMousePosEvent(mx, my);
+        io.AddMouseButtonEvent(0, now[0]);
+    }
+    for (int i = 0; i < 4; i++) {
+        if (now[i + 1] != held[i + 1]) {
+            io.AddKeyEvent(arrows[i], now[i + 1]);
+        }
+    }
+    bool back = now[5] && !held[5];
+    SDL_memcpy(held, now, sizeof(held));
+    return back;
+}
+#endif
+
 void nw_ui_event(const SDL_Event *e)
 {
     ImGui_ImplSDL3_ProcessEvent(e);

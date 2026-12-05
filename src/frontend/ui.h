@@ -28,6 +28,13 @@ void nw_ui_end(void);
 void nw_ui_push_font(NwUiFont font, float scale);
 void nw_ui_pop_font(void);
 
+#ifdef NW_SWITCH
+/* The Switch has no mouse: the controller drives one, for the debug menu and the first-time setup. Left stick: the
+ * cursor (Dear ImGui draws it); A: left click; right stick: scroll; D-pad: arrow keys. Call once a frame before
+ * nw_ui_begin. reset puts the cursor at (x, y), as fractions of the screen. Returns true when B was just pressed. */
+bool nw_ui_pad_cursor(SDL_Gamepad *pad, bool reset, float x, float y);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
