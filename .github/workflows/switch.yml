@@ -75,7 +75,17 @@ jobs:
       # The updater's network (src/platform/switch/update_nx.c). Not behind "|| true": a build without it must fail here.
       - name: Switch network packages
         run: |
-          dkp-pacman -Sy --noconfirm --needed switch-curl switch-zlib
+          # pkg.devkitpro.org sometimes answers 403 for a while: use what the image has, else retry.
+          if dkp-pacman -Q switch-curl switch-zlib; then
+            echo "already installed"
+          else
+            for i in 1 2 3 4 5; do
+              dkp-pacman -S --noconfirm --needed switch-curl switch-zlib && break
+              dkp-pacman -Sy --noconfirm --needed switch-curl switch-zlib && break
+              test $i -lt 5 || exit 1
+              sleep 60
+            done
+          fi
           PKG_CONFIG_PATH=$DEVKITPRO/portlibs/switch/lib/pkgconfig pkg-config --modversion libcurl
           PKG_CONFIG_PATH=$DEVKITPRO/portlibs/switch/lib/pkgconfig pkg-config --static --libs libcurl
       - name: Python for the decomp generator
