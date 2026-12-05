@@ -107,6 +107,8 @@ static int SDLCALL nw_update_run(void *unused)
     } else if (order > 0) {
         nw_log_info(NW_LOG_NET, "update: %s is out", nw_update_found);
         state = NW_UPDATE_NEWER;
+    } else {
+        nw_log_info(NW_LOG_NET, "update: up to date (%s is the latest release)", nw_update_found);
     }
     SDL_free(body);
     SDL_SetAtomicInt(&nw_update_state, state);

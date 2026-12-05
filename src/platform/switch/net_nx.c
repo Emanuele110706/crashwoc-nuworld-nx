@@ -30,9 +30,10 @@ bool nw_net_up(void)
     if (nw_net_nifm) {
         NifmInternetConnectionType type;
         u32 strength;
-        NifmInternetConnectionStatus status;
+        NifmInternetConnectionStatus status = 0;
         Result rc = nifmGetInternetConnectionStatus(&type, &strength, &status);
-        if (R_SUCCEEDED(rc) && status != NifmInternetConnectionStatus_Connected) {
+        /* nifm fails outright (rather than answering "not connected") when there is no network at all. */
+        if (R_FAILED(rc) || status != NifmInternetConnectionStatus_Connected) {
             return SDL_SetError("the console is not connected to the internet");
         }
     }
